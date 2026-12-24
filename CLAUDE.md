@@ -1,0 +1,82 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), a futuristic full-contact disc sport, as a simplified top-down 2D game in Go with [Ebitengine](https://ebitengine.org) v2.
+
+**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots and goals. Only the human-controlled player moves. There is no AI, combat, stealing, manual player switching, match clock, art or audio yet.
+
+**Controls:** move with WASD, arrows or left stick; pass with J, Z or the bottom face button; hold and release K, X or the left face button to shoot.
+
+## Commands
+
+```sh
+go run .                                              # run the game
+go build -o deathrow.exe .                            # build
+go test ./...                                         # all tests
+go test ./internal/sim -run TestPlayerMovement -v     # one test
+go test ./internal/sim -run 'TestPlayerMovement/left_wall' -v  # one subtest
+go vet ./...                                          # lint
+gofmt -l .                                            # list unformatted files
+```
+
+On Windows, Ebitengine builds without cgo. `go test -race` does need cgo and a C compiler.
+
+## Architecture
+
+- `internal/sim` holds all match state and rules. It must not import Ebitengine, so rules can be tested without a window.
+- `internal/game` is the Ebitengine front end: it reads input, steps the sim and draws. It depends on `sim`, never the reverse.
+
+Rules that span both packages:
+
+- **Fixed tick.** Each `Game.Update` calls `Match.Step` once, at `sim.TicksPerSecond` (60). Express durations in ticks, never wall-clock time.
+- **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and future AI must all produce that same type; this is what lets local players take over AI-controlled team members. Single-player with AI comes first, then local multiplayer. Online play is not planned.
+- **Court versus screen coordinates.** The sim only knows court coordinates. Only `camera` converts them to screen pixels, rounding to whole pixels.
+- **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` routes human input to one player and moves it to whichever teammate gains the disc. It also holds a stand-in that makes an opposing carrier shoot after a second, because nothing can take the disc from them yet; replace it when adding AI.
+- **`Input.Pass` is a one-tick press, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
+
+## Presentation
+
+- 16-bit (SNES/Genesis) look at a 320x240 internal resolution. `Game.DrawFinalScreen` enlarges it by whole multiples with nearest-neighbour filtering and letterboxes the rest. Draw without anti-aliasing.
+- The court is horizontal, with hoops at the left and right, and is larger than the screen. The camera eases toward the disc, so the controlled player can be off-screen; their marker is then pinned to the screen edge.
+
+## Rendering and audio performance
+
+From Ebitengine's [performance tips](https://ebitengine.org/en/documents/performancetips.html). To see the actual draw commands per frame:
+
+```sh
+go run -tags=ebitenginedebug .
+```
+
+The baseline is 4 `draw-triangles` lines per frame: background, all court content, window clear, final upscale. Adding sprites should not add a line per sprite.
+
+- **Keep draws batchable.** Consecutive draws merge only if they share the destination, blend mode and filter (and address mode, for `DrawTriangles`). Do not alternate these between sprites.
+- **Do not use offscreen images as sprite sources without need.** They usually fall outside the shared texture atlas, which splits batches.
+- **Treat images as read-only once drawn from.** Do not draw into an image already used as a source, do not draw two images into each other, and never use the screen as a source.
+- **No per-frame `Image.At` or `Image.WritePixels`** (the tips page uses the old name, `ReplacePixels`). Keep collision and other game data in `sim`, not in image pixels.
+- **Audio:** create a new player per short sound effect with `NewPlayerFromBytes`; reuse one player for music and `Rewind` it.
+
+The page's discrete-GPU tip is deliberately not applied: it requires cgo, and this game's rendering load is tiny.
+
+## Disc rules
+
+Our own interpretation where the source is silent. Tuning constants are at the top of `internal/sim/disc.go`.
+
+- Only a disc in state `DiscShot` can score, and only by crossing the hoop's opening toward the end wall. Passes and loose discs go under the raised hoop. A goal is worth 1 point to the team attacking that hoop, whoever shot.
+- Passes are aimed automatically at the teammate nearest the facing direction. Shots go exactly along it.
+- Anyone who isn't stunned catches a disc they touch, except a Deathrow shot, which stuns them (teammates included) and flies on.
+- Contacts are resolved in order along the disc's path within a tick, so a player in front of the hoop blocks the goal.
+
+## Source game
+
+Rules to adapt, from the Wikipedia article. Only the disc rules above are implemented:
+
+- Two teams of four play four rounds. Play continues without a pause after a goal. Most points wins, or knock out the entire opposing team.
+- Substitutions happen only between rounds.
+- Players punch, kick, throw, stomp and block. A player at zero health is out. Friendly fire is possible.
+- Controls depend on possession: on offence, block and punch become pass and shoot.
+- Holding shoot charges the disc. A fully charged "Deathrow" shot incapacitates any player it hits; overcharging stuns the carrier.
+
+The article gives no points per goal, round length or health values, so those are our own tuning choices.
