@@ -1,0 +1,2 @@
+# gofmt expects LF, whatever core.autocrlf says.
+*.go text eol=lf
