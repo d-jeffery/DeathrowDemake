@@ -166,17 +166,67 @@ func TestHitsBackAtOpponentsOnly(t *testing.T) {
 	}
 }
 
+func TestWeakPlayerBacksOff(t *testing.T) {
+	m := newMatch()
+	bench(m, 0, 2, 3, 4, 6, 7)
+	b := New(1)
+	p, foe := &m.Players[1], &m.Players[5]
+	p.Health = 10
+	foe.Pos = p.Pos.Add(sim.Vec{X: 20})
+	p.Hits, p.HitBy = 1, 5
+	in := make([]sim.Input, len(m.Players))
+	for range 40 {
+		b.Inputs(m, 5, in)
+		if in[1].Attack {
+			t.Fatal("a player on their last legs hit back")
+		}
+		m.Step(in)
+	}
+	if d := dist(p.Pos, foe.Pos); d < 60 {
+		t.Errorf("only got %v away", d)
+	}
+}
+
+func TestGoalIsCoveredForHuman(t *testing.T) {
+	m := newMatch()
+	m.Players[0].Out, m.Players[1].Out = true, true
+	if !isKeeper(m, 3, 2) {
+		t.Error("the last AI teammate should cover the goal for the human")
+	}
+
+	m = newMatch()
+	give(m, 3)
+	if !isKeeper(m, sim.NoPlayer, 2) {
+		t.Error("nobody covers for a goalkeeper carrying the disc")
+	}
+
+	// The cover actually gets there.
+	m = newMatch()
+	bench(m, 4, 5, 6, 7)
+	b := New(1)
+	in := make([]sim.Input, len(m.Players))
+	m.Players[3].Pos = sim.Vec{X: 500, Y: 300}
+	m.Disc.Pos = sim.Vec{X: 600, Y: 340}
+	for range 3 * sim.TicksPerSecond {
+		b.Inputs(m, 3, in)
+		m.Step(in)
+	}
+	if d := dist(m.Players[2].Pos, ownHoop(m, 0)); d > 50 {
+		t.Errorf("the covering player is %v from the hoop", d)
+	}
+}
+
 func TestKeeperIsReplacedAfterKnockout(t *testing.T) {
 	m := newMatch()
-	if !isKeeper(m, 3) || isKeeper(m, 2) {
+	if !isKeeper(m, sim.NoPlayer, 3) || isKeeper(m, sim.NoPlayer, 2) {
 		t.Fatal("the last player should be the goalkeeper")
 	}
 	m.Players[3].Out = true
-	if !isKeeper(m, 2) || isKeeper(m, 3) {
+	if !isKeeper(m, sim.NoPlayer, 2) || isKeeper(m, sim.NoPlayer, 3) {
 		t.Error("the next player should take over the goal")
 	}
 	m.Players[1].Out, m.Players[2].Out = true, true
-	if isKeeper(m, 0) {
+	if isKeeper(m, sim.NoPlayer, 0) {
 		t.Error("a lone survivor should play outfield")
 	}
 }

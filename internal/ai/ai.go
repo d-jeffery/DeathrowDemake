@@ -11,10 +11,10 @@ import (
 
 // Tuning shared by all teams. Distances are in court units, times in ticks.
 const (
-	aimError       = 0.07 // largest error of a shot, in radians
-	carrierDelay   = 12   // time between a carrier's decisions
-	effortTime     = 90   // time between rolls for helping or drifting
-	shotRange      = 270
+	aimError       = 0.035 // largest error of a shot, in radians
+	carrierDelay   = 12    // time between a carrier's decisions
+	effortTime     = 90    // time between rolls for helping or drifting
+	shotRange      = 200
 	pressured      = 36   // an opponent this close makes the carrier look for a pass
 	unpressured    = 60   // with nobody this close there is time to charge
 	deathrowChance = 0.3  // of going for a full charge when there is time
@@ -22,10 +22,14 @@ const (
 	lungeRange     = 42
 	maxHold        = 5 * sim.TicksPerSecond
 
-	swingChance = 0.1                    // per tick, of throwing a punch or kick at a foe in reach
-	fightRange  = 40                     // a marked opponent this close may be attacked
-	pickTime    = 1 * sim.TicksPerSecond // how long a picked fight lasts
-	grudgeTime  = 2 * sim.TicksPerSecond // how long a player hits back
+	swingChance   = 0.1                    // per tick, of throwing a punch or kick at a foe in reach
+	fightRange    = 40                     // a marked opponent this close may be attacked
+	pickTime      = 1 * sim.TicksPerSecond // how long a picked fight lasts
+	fleeChance    = 0.95                   // of backing off when hit, less 0.05 per point of strength
+	fleeTime      = 180                    // how long they stay away
+	hitBackChance = 0.6                    // per tick, of hitting back at an attacker in reach
+	closeFoe      = 80                     // an attacker this close comes before other duties
+	helpRange     = 120                    // how far teammates come to help from
 
 	keeperDepth = 26 // how far in front of the hoop the goalkeeper stands
 	keeperReach = 75 // how far from the hoop the goalkeeper goes for the disc
@@ -38,7 +42,8 @@ const (
 	roleDrift             // the same, without hurrying
 	roleChase             // get to a free disc
 	rolePress             // go at the opposing carrier, hit and lunge
-	roleFight             // go after the player in foe
+	roleFight             // go after the foe in the grudge
+	roleFlee              // get away from them
 	roleCarry             // advance with the disc
 	roleShoot             // charge and fire
 	rolePass              // pass to the player in mate
@@ -57,6 +62,8 @@ type mind struct {
 	helping     bool
 	effortTicks int
 	held        int
+	// beside counts the ticks a presser has had the carrier in reach.
+	beside int
 
 	mate      int
 	aim       sim.Vec
@@ -79,6 +86,10 @@ type Brain struct {
 type grudge struct {
 	foe   int
 	ticks int
+	// flee means getting away instead of hitting back.
+	flee bool
+	// provoked is false for a fight the player picked.
+	provoked bool
 	// hits is how many hits the player had taken when last checked.
 	hits int
 }
@@ -101,8 +112,9 @@ func (b *Brain) Inputs(m *sim.Match, human int, in []sim.Input) {
 	}
 }
 
-// feel lets player i take offence at being hit by an opponent. Strong teams do
-// so more often.
+// feel makes player i respond to being hit by an opponent: they hit back, or
+// flee when their health is low. Strong teams stand their ground for longer.
+// Teammates may come to help.
 func (b *Brain) feel(m *sim.Match, i int) {
 	g := &b.grudges[i]
 	p := &m.Players[i]
@@ -113,8 +125,25 @@ func (b *Brain) feel(m *sim.Match, i int) {
 		return
 	}
 	g.hits = p.Hits
-	if m.Players[p.HitBy].Team != p.Team && b.chance(0.1+0.05*float64(m.Teams[p.Team].Strength)) {
-		g.foe, g.ticks = p.HitBy, grudgeTime
+	if m.Players[p.HitBy].Team == p.Team {
+		return
+	}
+	team := m.Teams[p.Team]
+	*g = grudge{
+		foe:      p.HitBy,
+		ticks:    30 + 5*team.Strength,
+		flee:     p.Health < 45-3*team.Strength || b.chance(fleeChance-0.05*float64(team.Strength)),
+		provoked: true,
+		hits:     p.Hits,
+	}
+	if g.flee {
+		g.ticks = fleeTime
+	}
+	for j := range m.Players {
+		q, help := &m.Players[j], &b.grudges[j]
+		if j != i && q.Team == p.Team && help.ticks == 0 && dist(q.Pos, p.Pos) < helpRange && b.chance(0.01*float64(team.Teamwork)) {
+			help.foe, help.ticks, help.flee, help.provoked = p.HitBy, pickTime, false, true
+		}
 	}
 }
 
@@ -147,7 +176,7 @@ func (b *Brain) play(m *sim.Match, human, i int) sim.Input {
 		md.role, md.wait, md.spotTicks = roleCarry, carrierDelay, 0
 	case md.role == roleCarry && md.wait <= 0:
 		md.wait = carrierDelay
-		b.decideCarrier(m, i)
+		b.decideCarrier(m, human, i)
 	}
 	return b.actCarrier(m, i)
 }
@@ -160,7 +189,18 @@ func (b *Brain) decide(m *sim.Match, human, i int) {
 	disc := m.Disc.Pos
 	own := ownHoop(m, p.Team)
 
-	if isKeeper(m, i) {
+	// Someone attacking at close quarters comes before anything else.
+	g := &b.grudges[i]
+	angry := g.ticks > 0 && !m.Players[g.foe].Out
+	if angry && g.provoked && dist(p.Pos, m.Players[g.foe].Pos) < closeFoe {
+		md.role = roleFight
+		if g.flee {
+			md.role = roleFlee
+		}
+		return
+	}
+
+	if isKeeper(m, human, i) {
 		near := dist(disc, own) < keeperReach
 		switch {
 		case near && holder == sim.NoPlayer:
@@ -168,7 +208,11 @@ func (b *Brain) decide(m *sim.Match, human, i int) {
 		case near && m.Players[holder].Team != p.Team:
 			md.role = rolePress
 		default:
+			// Shuffle along the goal, but run when covering from further away.
 			md.role, md.target = roleDrift, keeperSpot(m, p.Team)
+			if dist(p.Pos, md.target) > 50 {
+				md.role = roleMove
+			}
 		}
 		return
 	}
@@ -182,7 +226,7 @@ func (b *Brain) decide(m *sim.Match, human, i int) {
 			return
 		}
 	}
-	if g := &b.grudges[i]; g.ticks > 0 && !m.Players[g.foe].Out {
+	if angry && !g.flee {
 		md.role = roleFight
 		return
 	}
@@ -206,7 +250,7 @@ func (b *Brain) decide(m *sim.Match, human, i int) {
 		var mark int
 		md.target, mark = markSpot(m, human, i)
 		if mark != sim.NoPlayer && dist(p.Pos, m.Players[mark].Pos) < fightRange && b.chance(0.004*float64(m.Teams[p.Team].Strength)) {
-			b.grudges[i].foe, b.grudges[i].ticks = mark, pickTime
+			g.foe, g.ticks, g.flee, g.provoked = mark, pickTime, false, false
 			md.role = roleFight
 		}
 	}
@@ -218,7 +262,7 @@ func (b *Brain) goesForDisc(m *sim.Match, human, i int) bool {
 	best, bestTime := sim.NoPlayer, math.Inf(1)
 	for j := range m.Players {
 		p := &m.Players[j]
-		if j == human || isKeeper(m, j) || p.Team != m.Players[i].Team || !p.CanAct() {
+		if j == human || isKeeper(m, human, j) || p.Team != m.Players[i].Team || !p.CanAct() {
 			continue
 		}
 		if _, t := intercept(m, j); t < bestTime {
@@ -265,14 +309,14 @@ func markSpot(m *sim.Match, human, i int) (spot sim.Vec, mark int) {
 	taken := [2 * sim.TeamSize]bool{}
 	for j := range m.Players {
 		q := &m.Players[j]
-		if j == human || isKeeper(m, j) || q.Team != p.Team || q.Out {
+		if j == human || isKeeper(m, human, j) || q.Team != p.Team || q.Out {
 			continue
 		}
 		best := math.Inf(1)
 		mark = sim.NoPlayer
 		for k := range m.Players {
 			o := &m.Players[k]
-			if o.Team == p.Team || o.Out || k == m.Disc.Holder || isKeeper(m, k) || taken[k] {
+			if o.Team == p.Team || o.Out || k == m.Disc.Holder || isKeeper(m, human, k) || taken[k] {
 				continue
 			}
 			if d := dist(q.Pos, o.Pos); d < best {
@@ -314,19 +358,32 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 			in := sim.Input{Move: unit(prey.Sub(p.Pos))}
 			eager := 0.002 + 0.001*float64(m.Teams[p.Team].Defence)
 			if b.canHit(m, i) {
-				in.Attack = b.chance(eager * 0.6)
+				// The longer the chance lasts, the likelier the swing.
+				md.beside++
+				in.Attack = b.chance(eager*0.6 + 0.0005*float64(md.beside))
 			} else {
+				md.beside = 0
 				in.Lunge = dist(p.Pos, prey) < lungeRange && b.chance(eager)
 			}
 			return in
 		}
 	case roleFight:
-		if foe := &m.Players[b.grudges[i].foe]; b.grudges[i].ticks > 0 && !foe.Out {
+		g := &b.grudges[i]
+		if foe := &m.Players[g.foe]; g.ticks > 0 && !foe.Out {
+			eager := swingChance
+			if g.provoked {
+				eager = hitBackChance
+			}
 			return sim.Input{
 				Move:   unit(foe.Pos.Sub(p.Pos)),
-				Attack: b.canHit(m, i) && b.chance(swingChance),
+				Attack: b.canHit(m, i) && b.chance(eager),
 			}
 		}
+	case roleFlee:
+		// Away from the attacker, bending toward the middle to avoid corners.
+		away := unit(p.Pos.Sub(m.Players[b.grudges[i].foe].Pos))
+		middle := unit(sim.Vec{X: sim.CourtWidth / 2, Y: sim.CourtHeight / 2}.Sub(p.Pos))
+		return sim.Input{Move: unit(away.Add(middle.Scale(0.5)))}
 	case roleDrift:
 		return sim.Input{Move: toward(m, i, md.target).Scale(0.5)}
 	case roleMove:
@@ -346,7 +403,7 @@ func (b *Brain) canHit(m *sim.Match, i int) bool {
 }
 
 // decideCarrier chooses between shooting, passing and carrying on.
-func (b *Brain) decideCarrier(m *sim.Match, i int) {
+func (b *Brain) decideCarrier(m *sim.Match, human, i int) {
 	md := &b.minds[i]
 	p := &m.Players[i]
 	pressure := nearestOpponent(m, p.Team, p.Pos)
@@ -360,8 +417,11 @@ func (b *Brain) decideCarrier(m *sim.Match, i int) {
 	if pressure > pressured {
 		willing *= 0.2
 	}
+	if g := &b.grudges[i]; g.ticks > 0 && g.provoked && dist(p.Pos, m.Players[g.foe].Pos) < closeFoe {
+		willing = 1
+	}
 	if mustAct || b.chance(willing) {
-		if mate := bestPass(m, i); mate != sim.NoPlayer {
+		if mate := bestPass(m, human, i); mate != sim.NoPlayer {
 			md.role, md.mate = rolePass, mate
 			return
 		}
@@ -396,15 +456,20 @@ func (b *Brain) considerShot(m *sim.Match, i int, pressure float64, mustAct bool
 			best, bestClear = offset, c
 		}
 	}
-	clear := bestClear > sim.PlayerRadius+sim.DiscRadius
+	// A harder shot takes longer but is harder to catch.
+	charge := 12 + b.rng.IntN(15)
+	if pressure > pressured {
+		charge = 35 + b.rng.IntN(20)
+	}
+	clear := bestClear > sim.ShotReach(charge)
 
 	gamble := false
 	switch {
 	case pressure > unpressured && b.chance(deathrowChance):
-		// Nobody can stop a Deathrow, so the line need not be clear.
+		// Few can stop a Deathrow, so the line need not be clear.
 		md.charge = sim.FullCharge + 3
 	case clear:
-		md.charge = 10 + b.rng.IntN(20)
+		md.charge = charge
 	case mustAct || b.chance(gambleChance):
 		md.charge = sim.FullCharge + 3
 		gamble = true
@@ -418,13 +483,13 @@ func (b *Brain) considerShot(m *sim.Match, i int, pressure float64, mustAct bool
 }
 
 // bestPass finds the teammate best placed to receive, or sim.NoPlayer.
-func bestPass(m *sim.Match, i int) int {
+func bestPass(m *sim.Match, human, i int) int {
 	p := &m.Players[i]
 	goal := targetHoop(m, p.Team)
 	best, bestScore := sim.NoPlayer, math.Inf(-1)
 	for j := range m.Players {
 		q := &m.Players[j]
-		if j == i || isKeeper(m, j) || q.Team != p.Team || !q.CanAct() {
+		if j == i || isKeeper(m, human, j) || q.Team != p.Team || !q.CanAct() {
 			continue
 		}
 		clear := laneClearance(m, p.Team, p.Pos, q.Pos)
@@ -487,7 +552,7 @@ func intercept(m *sim.Match, i int) (sim.Vec, float64) {
 	}
 	const horizon = 90
 	for t := range horizon {
-		if dist(p.Pos, d.Pos) <= float64(t)*speed+sim.PlayerRadius {
+		if d.Eject == 0 && dist(p.Pos, d.Pos) <= float64(t)*speed+sim.PlayerRadius {
 			return d.Pos, float64(t)
 		}
 		d.Advance()
@@ -540,17 +605,21 @@ func laneClearance(m *sim.Match, team int, from, to sim.Vec) float64 {
 }
 
 // isKeeper reports whether player i is their team's goalkeeper: the last in
-// the formation who is still in. A lone survivor plays outfield, or nobody
-// would go for the disc.
-func isKeeper(m *sim.Match, i int) bool {
-	last, count := sim.NoPlayer, 0
+// the formation who is still in and free to do it. The human's player and the
+// carrier are not, so the next one covers for them. A team's only player left
+// stays outfield, or nobody would go for the disc.
+func isKeeper(m *sim.Match, human, i int) bool {
+	last, in := sim.NoPlayer, 0
 	for j := range m.Players {
-		if p := &m.Players[j]; p.Team == m.Players[i].Team && !p.Out {
+		if p := &m.Players[j]; p.Team != m.Players[i].Team || p.Out {
+			continue
+		}
+		in++
+		if j != human && j != m.Disc.Holder {
 			last = j
-			count++
 		}
 	}
-	return i == last && count > 1
+	return i == last && in > 1
 }
 
 func homeSpot(i int) sim.Vec { return sim.StartPos(i) }

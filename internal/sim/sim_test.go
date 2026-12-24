@@ -29,6 +29,7 @@ func TestPlayerMovement(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := NewMatch(average, average)
+			m.Players = m.Players[:1] // nobody in the way
 			m.Players[0].Pos = start
 			for range tt.ticks {
 				m.Step([]Input{{Move: tt.move}})

@@ -34,6 +34,8 @@ const (
 	lungeSpeed    = 2.5
 	lungeTicks    = 10
 	lungeRecovery = 30
+	// lungeMargin lets a lunge connect without the bodies overlapping.
+	lungeMargin = 2.0
 )
 
 // Vec is a position or direction in court coordinates: +X right, +Y down.
@@ -234,8 +236,40 @@ func (m *Match) Step(inputs []Input) {
 	for _, i := range lunges {
 		m.lunge(i)
 	}
+	m.separate()
 	m.stepDisc()
 	m.tickClock()
+}
+
+// separate pushes overlapping players apart equally. All pushes are added up
+// before any is applied, so the order of players does not matter.
+func (m *Match) separate() {
+	var push [2 * TeamSize]Vec
+	for i := range m.Players {
+		for j := i + 1; j < len(m.Players); j++ {
+			p, q := &m.Players[i], &m.Players[j]
+			if p.Out || q.Out {
+				continue
+			}
+			apart := q.Pos.Sub(p.Pos)
+			d := apart.Len()
+			if d >= 2*PlayerRadius {
+				continue
+			}
+			by := Vec{0, PlayerRadius} // for players in exactly the same place
+			if d > 0 {
+				by = apart.Scale((2*PlayerRadius - d) / 2 / d)
+			}
+			push[j] = push[j].Add(by)
+			push[i] = push[i].Sub(by)
+		}
+	}
+	for i := range m.Players {
+		m.Players[i].shift(push[i])
+	}
+	if h := m.Disc.Holder; h != NoPlayer {
+		m.Disc.Pos = carriedPos(&m.Players[h])
+	}
 }
 
 // lunge tackles an opposing carrier whom player i's dash has reached.
@@ -249,7 +283,7 @@ func (m *Match) lunge(i int) {
 
 	if h := m.Disc.Holder; h != NoPlayer && m.Players[h].Team != p.Team {
 		victim := &m.Players[h]
-		if p.Pos.Sub(victim.Pos).Len() <= 2*PlayerRadius || p.Pos.Sub(m.Disc.Pos).Len() <= reach {
+		if p.Pos.Sub(victim.Pos).Len() <= 2*PlayerRadius+lungeMargin || p.Pos.Sub(m.Disc.Pos).Len() <= reach {
 			p.Lunge = 0
 			m.release(h, DiscLoose, p.Facing.Scale(team.knockSpeed()))
 			// The tackler has to chase the disc like everyone else. The victim

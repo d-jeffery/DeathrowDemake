@@ -18,8 +18,8 @@ type Team struct {
 // Teams lists the playable teams.
 var Teams = []Team{
 	{Name: "Sea Cats", Speed: 9, Strength: 3, Defence: 5, Teamwork: 7},
-	{Name: "Marines", Speed: 5, Strength: 6, Defence: 7, Teamwork: 8},
-	{Name: "Demons", Speed: 4, Strength: 9, Defence: 6, Teamwork: 3},
+	{Name: "Marines", Speed: 6, Strength: 6, Defence: 8, Teamwork: 8},
+	{Name: "Demons", Speed: 5, Strength: 9, Defence: 8, Teamwork: 3},
 	{Name: "Black Dragons", Speed: 8, Strength: 5, Defence: 6, Teamwork: 5},
 }
 

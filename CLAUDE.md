@@ -46,14 +46,15 @@ Rules that span packages:
 - **`Input.Pass`, `Input.Lunge` and `Input.Attack` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
 - **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
 
-- **Player order must not matter.** `Match.Step` moves players in index order, then resolves strikes and lunges once everyone has moved. Resolving contact inside the movement loop once let identical teams split 73 to 23, because team 0 always struck before its target had stepped away. When adding a contact rule, put it after the loop and extend `TestOrderOfPlayersDoesNotMatter`.
+- **Player order must not matter.** `Match.Step` moves players in index order, then resolves strikes and lunges once everyone has moved. Resolving contact inside the movement loop once let identical teams split 73 to 23, because team 0 always struck before its target had stepped away. When adding a contact rule, put it after the loop and extend `TestOrderOfPlayersDoesNotMatter`. Equally fast teams tie for the disc at the start of every round, so `tieWinner` alternates; the lower index used to win them all.
 
 ## Teams and AI balance
 
 - `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, hit damage, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
-- The goalkeeper is the last player in the formation who is still in (`isKeeper`). A lone survivor plays outfield.
-- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 to 6 goals a minute, one or two knockouts in a typical match, and wipeouts in 3% of matches or fewer. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
-- Goalkeepers move slowly on purpose: at full speed they cover the whole opening and almost nothing scores.
+- The goalkeeper is the last player in the formation who is still in, isn't the human's and doesn't have the disc (`isKeeper`), so someone always covers when the human takes over the goalkeeper. A team's only player left stays outfield.
+- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 to 5 goals a match between AI teams and usually no more than one or two knockouts. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
+- `TestNoPlanWinsAlone` in `internal/game` plays human-like bots: one goes for the disc, the other only for opponents, and both shoot Deathrows whenever they have the disc. AI-only matches don't show whether a person could win with one trick, so run it with `-v` after any balance change.
+- Goalkeepers shuffle slowly near their goal on purpose, or almost nothing scores. They run only when covering from further away.
 
 ## Presentation
 
@@ -84,7 +85,9 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 
 - Only a disc in state `DiscShot` can score, and only by crossing the hoop's opening toward the end wall. Passes and loose discs go under the raised hoop. A goal is worth 1 point to the team attacking that hoop, whoever shot.
 - Passes are aimed automatically at the teammate nearest the facing direction. Shots go exactly along it.
-- Anyone who isn't stunned or recovering catches a disc they touch, except a Deathrow shot, which stuns them (teammates included) and flies on.
+- Anyone who isn't stunned or recovering catches a disc they touch, except a Deathrow shot, which stuns them (teammates included) and flies on. Hit squarely near their own hoop, a player stops a Deathrow, though they still go down. Judge that by the disc's whole line (`block`), not by how close it gets within one tick, or saves depend on where ticks happen to fall.
+- The harder an ordinary shot, the closer a player must be to catch it (`ShotReach`).
+- After a goal the hoop ejects the disc toward the centre spot. Nobody can touch it for the first second (`Disc.Eject`); with less, the scoring team could shoot again at once.
 - Contacts are resolved in order along the disc's path within a tick, so a player in front of the hoop blocks the goal.
 
 ## Steal rules
@@ -104,9 +107,11 @@ A lunge is a short dash that can't be steered. Touching an opposing carrier knoc
 Tuning is in `internal/sim/combat.go`, with damage, reach and timing per move in `moves`.
 
 - Punches and kicks hit the nearest player in front of the attacker, teammates included. Being hit stuns, interrupts and drops the disc. Lunges, Deathrows and overcharging do no damage, and health never recovers.
+- Players can't overlap: `separate` pushes them apart at the end of each tick.
+- A punch's stun is short enough that a victim who runs at once escapes the next punch. Lengthening it lets one attacker hold anybody until they are knocked out.
 - After a kick the victim can't be hit until shortly after the stun, or combos would chain without escape.
 - A knocked-out player stays in `Match.Players` with `Out` set, so indices never change. Code that loops over players must skip them; `CanAct` already does.
-- AI fights through `Brain.grudges`: a player who is hit may go after the attacker, and marking players sometimes pick a fight. Whoever is going for the disc and the goalkeeper ignore grudges, so play can't stall.
+- AI fights through `Brain.grudges`. A player who is hit backs off or hits back, depending on their health and team strength, even if they are the goalkeeper or going for the disc, but only while the attacker is close. Marking players also sometimes pick fights.
 
 ## Source game
 

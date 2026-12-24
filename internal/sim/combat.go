@@ -49,8 +49,8 @@ type moveStats struct {
 }
 
 var moves = map[Move]moveStats{
-	Punch: {damage: 6, reach: 22, windUp: 4, total: 16, stun: 12},
-	Kick:  {damage: 14, reach: 28, windUp: 10, total: 32, stun: 35, shove: 4, guard: true},
+	Punch: {damage: 4, reach: 22, windUp: 4, total: 16, stun: 8},
+	Kick:  {damage: 9, reach: 28, windUp: 10, total: 32, stun: 35, shove: 4, guard: true},
 }
 
 // hit is a move that landed this tick.

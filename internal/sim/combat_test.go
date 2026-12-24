@@ -104,7 +104,7 @@ func TestKickShovesAndGuards(t *testing.T) {
 	m.Players[0].combo, m.Players[0].comboPause = 2, comboPause
 	press(m, moves[Kick].windUp)
 	v := &m.Players[1]
-	if v.Health != MaxHealth-14 || v.Stun != moves[Kick].stun {
+	if v.Health != MaxHealth-int(moves[Kick].damage) || v.Stun != moves[Kick].stun {
 		t.Fatalf("victim = %+v, want a full kick", *v)
 	}
 	x := v.Pos.X
@@ -171,8 +171,8 @@ func TestStrengthScalesDamage(t *testing.T) {
 		press(m, moves[Punch].windUp)
 		return MaxHealth - m.Players[1].Health
 	}
-	if weak, normal, strong := damage(1), damage(5), damage(10); weak != 4 || normal != 6 || strong != 8 {
-		t.Errorf("damage = %d, %d, %d; want 4, 6, 8", weak, normal, strong)
+	if weak, normal, strong := damage(1), damage(5), damage(10); weak != 3 || normal != 4 || strong != 6 {
+		t.Errorf("damage = %d, %d, %d; want 3, 4, 6", weak, normal, strong)
 	}
 }
 
@@ -232,6 +232,39 @@ func TestOrderOfPlayersDoesNotMatter(t *testing.T) {
 			if hit[0] != hit[1] {
 				t.Errorf("%+v from %d away: hit = %v, depending on the order", in, gap, hit)
 			}
+		}
+	}
+}
+
+// TestPushingIgnoresOrder crowds players together and lists them both ways
+// round.
+func TestPushingIgnoresOrder(t *testing.T) {
+	crowd := []Vec{{300, 100}, {306, 103}, {297, 108}, {310, 96}}
+	n := len(crowd)
+	var ends [2][]Vec
+	for order := range 2 {
+		players := make([]Player, n)
+		for i, pos := range crowd {
+			at := i
+			if order == 1 {
+				at = n - 1 - i
+			}
+			players[at] = Player{Pos: pos, Facing: right}
+		}
+		m := ring(players...)
+		m.Disc = Disc{Pos: Vec{600, 300}, Holder: NoPlayer, thrower: NoPlayer}
+		steps(m, 10, Input{})
+		for i := range crowd {
+			at := i
+			if order == 1 {
+				at = n - 1 - i
+			}
+			ends[order] = append(ends[order], m.Players[at].Pos)
+		}
+	}
+	for i := range crowd {
+		if ends[0][i].Sub(ends[1][i]).Len() > 1e-6 {
+			t.Errorf("player %d ended at %v or %v, depending on the order", i, ends[0][i], ends[1][i])
 		}
 	}
 }

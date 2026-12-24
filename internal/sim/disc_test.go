@@ -255,3 +255,144 @@ func TestWallBounce(t *testing.T) {
 		t.Errorf("disc = %+v, want loose, reflected at half speed", d)
 	}
 }
+
+func TestDeathrowIsBlockedInFrontOfOwnHoop(t *testing.T) {
+	mid := CourtHeight / 2
+	tests := []struct {
+		name    string
+		team    int
+		x       float64
+		blocked bool
+	}{
+		{"defender near own hoop", 1, CourtWidth - HoopInset - 30, true},
+		{"defender further out", 1, CourtWidth - HoopInset - blockRange - 20, false},
+		{"shooter's teammate", 0, CourtWidth - HoopInset - 30, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := setup(
+				Player{Pos: Vec{420, mid}, Facing: right},
+				Player{Team: tt.team, Pos: Vec{tt.x, mid}, Facing: left},
+			)
+			shoot(m, FullCharge)
+			steps(m, 40, Input{})
+			if m.Players[1].Stun == 0 {
+				t.Error("the player hit was not knocked down")
+			}
+			if blocked := m.Score == [2]int{}; blocked != tt.blocked {
+				t.Errorf("score = %v, want blocked %v", m.Score, tt.blocked)
+			}
+			if tt.blocked && (m.Disc.State != DiscLoose || m.Disc.Deathrow || m.Disc.Pos.X >= tt.x) {
+				t.Errorf("disc = %+v, want a loose rebound", m.Disc)
+			}
+		})
+	}
+}
+
+// TestSquareBlockAlwaysWorks varies where the disc is when a tick ends, which
+// must not decide whether a goalkeeper stops it.
+func TestSquareBlockAlwaysWorks(t *testing.T) {
+	mid := CourtHeight / 2
+	for from := 400.0; from < 420; from++ {
+		for _, off := range []float64{0, blockReach - 0.5, blockReach + 0.5} {
+			m := setup(
+				Player{Pos: Vec{from, mid}, Facing: right},
+				Player{Team: 1, Pos: Vec{CourtWidth - HoopInset - 30, mid + off}, Facing: left},
+			)
+			shoot(m, FullCharge)
+			steps(m, 40, Input{})
+			if blocked := m.Score == [2]int{}; blocked != (off <= blockReach) {
+				t.Errorf("from %v, %v off the line: blocked = %v", from, off, blocked)
+			}
+		}
+	}
+}
+
+func TestHardShotsAreHarderToCatch(t *testing.T) {
+	// The defender stands 9 units beside the disc's path.
+	caught := func(charge int) bool {
+		m := setup(
+			Player{Pos: Vec{200, 100}, Facing: right},
+			Player{Team: 1, Pos: Vec{300, 109}, Facing: left},
+		)
+		shoot(m, charge)
+		steps(m, 30, Input{})
+		return m.Disc.Holder == 1
+	}
+	if !caught(1) {
+		t.Error("a soft shot was not caught")
+	}
+	if caught(FullCharge - 1) {
+		t.Error("a hard shot was caught at arm's length")
+	}
+	if ShotReach(1) <= ShotReach(30) || ShotReach(30) <= ShotReach(59) {
+		t.Error("reach should shrink with charge")
+	}
+}
+
+func TestDiscIsEjectedTowardCentre(t *testing.T) {
+	centre := Vec{CourtWidth / 2, CourtHeight / 2}
+	for i, dir := range []Vec{left, right} {
+		m := setup()
+		hoop := m.Hoops[i]
+		// Someone waiting right in front of the hoop must not get the disc.
+		m.Players = []Player{{Pos: hoop.Sub(dir.Scale(40)).Add(Vec{0, 20}), Facing: dir}}
+		m.Disc = Disc{Pos: hoop.Sub(dir.Scale(3)), Vel: dir.Scale(6), State: DiscShot, Holder: NoPlayer, thrower: NoPlayer}
+		steps(m, 1, Input{})
+		if m.Score == [2]int{} || m.Disc.State != DiscLoose {
+			t.Fatalf("hoop %d: score %v, disc %+v; want a goal", i, m.Score, m.Disc)
+		}
+		m.Players[0].Pos = hoop.Sub(dir.Scale(40))
+		steps(m, ejectTicks, Input{})
+		if m.Disc.Holder != NoPlayer {
+			t.Errorf("hoop %d: the disc was caught while being ejected", i)
+		}
+		steps(m, 5*TicksPerSecond, Input{})
+		if d := m.Disc.Pos.Sub(centre).Len(); d > 5 || m.Disc.Holder != NoPlayer {
+			t.Errorf("hoop %d: disc = %+v, want at rest in the centre", i, m.Disc)
+		}
+		m.Players[0].Pos = centre
+		steps(m, 1, Input{})
+		if m.Disc.Holder != 0 {
+			t.Errorf("hoop %d: the disc cannot be picked up afterwards", i)
+		}
+	}
+}
+
+func TestPlayersDoNotOverlap(t *testing.T) {
+	m := setup()
+	m.Disc.Pos = Vec{600, 340}
+	m.Players = []Player{
+		{Pos: Vec{300, 100}, Facing: right},
+		{Pos: Vec{306, 100}, Facing: right},
+		{Team: 1, Pos: Vec{200, 200}, Facing: left},
+		{Team: 1, Pos: Vec{200, 200}, Facing: left},
+		{Team: 1, Pos: Vec{300, 104}, Facing: left, Out: true},
+	}
+	steps(m, 1, Input{})
+	for _, pair := range [][2]int{{0, 1}, {2, 3}} {
+		p, q := m.Players[pair[0]].Pos, m.Players[pair[1]].Pos
+		if d := p.Sub(q).Len(); d < 2*PlayerRadius-1e-6 {
+			t.Errorf("players %v are %v apart", pair, d)
+		}
+	}
+	if a, b := m.Players[0].Pos.X, m.Players[1].Pos.X; math.Abs(a+b-606) > 1e-6 {
+		t.Errorf("x = %v and %v, want both pushed equally", a, b)
+	}
+	if m.Players[4].Pos != (Vec{300, 104}) {
+		t.Error("a knocked-out player was pushed")
+	}
+}
+
+func TestDeadHeatsAlternate(t *testing.T) {
+	for round := 1; round <= 4; round++ {
+		m := NewMatch(Teams[0], Teams[0])
+		m.Round = round
+		for range 120 {
+			m.Step([]Input{0: {Move: right}, TeamSize: {Move: left}})
+		}
+		if h := m.Disc.Holder; h == NoPlayer || m.Players[h].Team != (round-1)%2 {
+			t.Errorf("round %d: player %d won the race", round, h)
+		}
+	}
+}

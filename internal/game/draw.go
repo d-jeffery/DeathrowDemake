@@ -38,10 +38,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawCourt(screen)
 	g.drawAim(screen)
 	for i := range g.match.Players {
-		if !g.match.Players[i].Out {
+		if i != g.controls.player {
 			g.drawPlayer(screen, i)
 		}
 	}
+	g.drawPlayer(screen, g.controls.player) // on top of the others
 	g.drawMarker(screen)
 	g.drawDisc(screen)
 
@@ -126,6 +127,9 @@ func (g *Game) drawAim(screen *ebiten.Image) {
 
 func (g *Game) drawPlayer(screen *ebiten.Image, i int) {
 	p := &g.match.Players[i]
+	if p.Out {
+		return
+	}
 	x, y := g.camera.toScreen(p.Pos)
 
 	const barWidth = 14
@@ -177,6 +181,9 @@ func (g *Game) drawMarker(screen *ebiten.Image) {
 
 func (g *Game) drawDisc(screen *ebiten.Image) {
 	d := &g.match.Disc
+	if d.Eject/4%2 == 1 {
+		return // blink while nobody can touch it
+	}
 	charge := 0.0
 	if d.Deathrow {
 		charge = 1
