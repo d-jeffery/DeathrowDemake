@@ -116,13 +116,13 @@ func TestKnockoutMovesControl(t *testing.T) {
 func TestRestart(t *testing.T) {
 	g := newGame(0)
 	g.match.Score = [2]int{3, 1}
-	g.match.Winner = 1
+	g.match.Over, g.match.Winner = true, 1
 	if !g.over() {
-		t.Fatal("match with a winner is not over")
+		t.Fatal("finished match is not over")
 	}
 	teams := g.match.Teams
 	g.restart()
-	if g.over() || g.match.Score != [2]int{} || g.match.Teams != teams || g.match.Players[0].Health != sim.MaxHealth {
+	if g.over() || g.match.Round != 1 || g.match.Score != [2]int{} || g.match.Teams != teams || g.match.Players[0].Health != sim.MaxHealth {
 		t.Error("restart did not begin a fresh match with the same teams")
 	}
 }

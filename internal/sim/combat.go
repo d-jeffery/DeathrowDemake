@@ -175,7 +175,7 @@ func (m *Match) knockOut(i int) {
 			return
 		}
 	}
-	if m.Winner == NoTeam {
-		m.Winner = 1 - p.Team
+	if !m.Over {
+		m.end(1 - p.Team)
 	}
 }

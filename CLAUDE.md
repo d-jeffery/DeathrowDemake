@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), a futuristic full-contact disc sport, as a simplified top-down 2D game in Go with [Ebitengine](https://ebitengine.org) v2.
 
-**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match ends only when a whole team is knocked out. There is no blocking, throwing, match clock, substitution, menu, art or audio yet.
+**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match is four timed rounds, or ends early when a whole team is knocked out. There is no blocking, throwing, substitution, menu, art or audio yet.
 
 **Controls:** move with WASD, arrows or left stick. The other buttons depend on possession; Enter or Start begins a new match after one ends:
 
@@ -52,7 +52,7 @@ Rules that span packages:
 
 - `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, hit damage, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
 - The goalkeeper is the last player in the formation who is still in (`isKeeper`). A lone survivor plays outfield.
-- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 to 6 goals a minute, one or two knockouts in a typical four-minute match, and wipeouts in 3% of matches or fewer. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
+- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 to 6 goals a minute, one or two knockouts in a typical match, and wipeouts in 3% of matches or fewer. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
 - Goalkeepers move slowly on purpose: at full speed they cover the whole opening and almost nothing scores.
 
 ## Presentation
@@ -91,6 +91,14 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 
 A lunge is a short dash that can't be steered. Touching an opposing carrier knocks the disc loose and stuns them, for longer the stronger the tackling team; missing leaves the lunger unable to act for half a second. Lunges ignore everyone without the disc. The tackler can't pick the disc up at once, and every victim must stay stunned longer than that delay (`recatchDelay`).
 
+## Match clock
+
+`internal/sim/clock.go` runs four 60-second rounds with a 3-second break before each round after the first. The round length is our own choice; AI balance was measured on four minutes of play, so check it again after changing the length.
+
+- Play stops the moment the clock reaches zero. A goal on the last tick counts; a shot still in the air doesn't.
+- Each round starts from the formation with the disc in the centre (`lineUp`). Score, health and knockouts carry over. `lineUp` rebuilds each `Player`, so list any new field there if it must survive a round.
+- `Match.Over` says whether the match has ended. Don't use `Winner` for that: it is also `NoTeam` after a draw.
+
 ## Combat rules
 
 Tuning is in `internal/sim/combat.go`, with damage, reach and timing per move in `moves`.
@@ -102,7 +110,7 @@ Tuning is in `internal/sim/combat.go`, with damage, reach and timing per move in
 
 ## Source game
 
-Rules to adapt, from the Wikipedia article. Only the disc, steal and combat rules above are implemented:
+Rules to adapt, from the Wikipedia article. Only the disc, steal, clock and combat rules above are implemented:
 
 - Two teams of four play four rounds. Play continues without a pause after a goal. Most points wins, or knock out the entire opposing team.
 - Substitutions happen only between rounds.

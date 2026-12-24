@@ -45,20 +45,55 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawMarker(screen)
 	g.drawDisc(screen)
 
-	home := fmt.Sprintf("%s %d", g.match.Teams[0].Name, g.match.Score[0])
-	const glyphWidth = 6
+	g.drawText(screen)
+}
+
+const glyphWidth = 6
+
+// drawText shows the score, the clock and announcements.
+func (g *Game) drawText(screen *ebiten.Image) {
+	m := g.match
+	home := fmt.Sprintf("%s %d", m.Teams[0].Name, m.Score[0])
 	ebitenutil.DebugPrintAt(screen, home, ScreenWidth/2-glyphWidth*(len(home)+1), 4)
 	ebitenutil.DebugPrintAt(screen, "-", ScreenWidth/2-glyphWidth/2, 4)
-	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%d %s", g.match.Score[1], g.match.Teams[1].Name), ScreenWidth/2+glyphWidth, 4)
+	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%d %s", m.Score[1], m.Teams[1].Name), ScreenWidth/2+glyphWidth, 4)
+	printCentred(screen, fmt.Sprintf("Round %d  %s", m.Round, clockText(m.Clock)), 18)
 
-	if g.over() {
-		for i, line := range []string{
-			g.match.Teams[g.match.Winner].Name + " win by knockout",
-			"Press Enter or Start to play again",
-		} {
-			ebitenutil.DebugPrintAt(screen, line, (ScreenWidth-glyphWidth*len(line))/2, ScreenHeight/2-20+16*i)
+	switch {
+	case m.Over:
+		printCentred(screen, resultText(m), ScreenHeight/2-20)
+		printCentred(screen, "Press Enter or Start to play again", ScreenHeight/2-4)
+	case m.Break > 0:
+		text := fmt.Sprintf("Round %d", m.Round)
+		if m.Round == sim.Rounds {
+			text = "Final round"
+		}
+		printCentred(screen, text, ScreenHeight/2-20)
+	}
+}
+
+func printCentred(screen *ebiten.Image, text string, y int) {
+	ebitenutil.DebugPrintAt(screen, text, (ScreenWidth-glyphWidth*len(text))/2, y)
+}
+
+// clockText formats ticks as minutes and seconds. It rounds up, so that 0:00
+// only shows once time has run out.
+func clockText(ticks int) string {
+	seconds := (ticks + sim.TicksPerSecond - 1) / sim.TicksPerSecond
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+}
+
+func resultText(m *sim.Match) string {
+	if m.Winner == sim.NoTeam {
+		return "Draw"
+	}
+	text := m.Teams[m.Winner].Name + " win"
+	for i := range m.Players {
+		if m.Players[i].Team != m.Winner && !m.Players[i].Out {
+			return text
 		}
 	}
+	return text + " by knockout"
 }
 
 func (g *Game) drawCourt(screen *ebiten.Image) {

@@ -195,13 +195,10 @@ func TestSameSeedSameMatch(t *testing.T) {
 	}
 }
 
-// TestMatches plays every pairing several times. It guards against changes
-// that make matches stall or one team unbeatable.
+// TestMatches plays every pairing several times, to the end. It guards
+// against changes that make matches stall or one team unbeatable.
 func TestMatches(t *testing.T) {
-	const (
-		seeds   = 12
-		minutes = 4
-	)
+	const seeds = 12
 	for a, home := range sim.Teams {
 		for _, away := range sim.Teams[a+1:] {
 			t.Run(home.Key()+"-"+away.Key(), func(t *testing.T) {
@@ -214,8 +211,13 @@ func TestMatches(t *testing.T) {
 					wg.Go(func() {
 						m := sim.NewMatch(home, away)
 						held, last := 0, sim.NoPlayer
-						play(m, New(seed), minutes*60*sim.TicksPerSecond, func() bool {
-							if m.Winner != sim.NoTeam {
+						// Breaks add a few seconds to the rounds.
+						limit := 2 * sim.Rounds * sim.RoundTicks
+						over := play(m, New(seed), limit, func() bool {
+							if m.Break > 0 {
+								held = 0
+							}
+							if m.Over {
 								return true
 							}
 							h := m.Disc.Holder
@@ -236,6 +238,9 @@ func TestMatches(t *testing.T) {
 							}
 							return false
 						})
+						if !over {
+							t.Errorf("seed %d: the match never ended", seed)
+						}
 						mu.Lock()
 						defer mu.Unlock()
 						goals[0] += m.Score[0]
@@ -245,13 +250,8 @@ func TestMatches(t *testing.T) {
 								knockouts++
 							}
 						}
-						switch {
-						case m.Winner != sim.NoTeam:
+						if m.Winner != sim.NoTeam {
 							wins[m.Winner]++
-						case m.Score[0] > m.Score[1]:
-							wins[0]++
-						case m.Score[1] > m.Score[0]:
-							wins[1]++
 						}
 					})
 				}

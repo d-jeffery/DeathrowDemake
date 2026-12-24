@@ -199,7 +199,7 @@ func TestKnockout(t *testing.T) {
 
 	m.Players[2].Pos, m.Players[2].Health = rival(18).Pos, 1
 	press(m, 30)
-	if m.Winner != 0 {
+	if !m.Over || m.Winner != 0 {
 		t.Fatalf("winner = %d, want 0 once a team is out", m.Winner)
 	}
 	pos := m.Players[0].Pos

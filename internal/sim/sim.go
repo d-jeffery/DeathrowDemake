@@ -115,8 +115,16 @@ type Match struct {
 	Hoops [2]Vec
 	// Score is indexed by team.
 	Score [2]int
-	// Winner is the team that knocked out the other, which ends the match. It
-	// is NoTeam until then.
+	// Round counts from 1 to Rounds.
+	Round int
+	// Clock is how many ticks are left in the round.
+	Clock int
+	// Break is how many ticks are left before the round starts.
+	Break int
+	// Over is set at the end of the last round, or once a whole team is
+	// knocked out.
+	Over bool
+	// Winner is NoTeam until the match is over, and after a draw.
 	Winner int
 }
 
@@ -127,27 +135,22 @@ var formation = [TeamSize]Vec{{260, 180}, {190, 80}, {190, 280}, {90, 180}}
 func NewMatch(home, away Team) *Match {
 	m := &Match{
 		Teams:  [2]Team{home, away},
+		Round:  1,
+		Clock:  RoundTicks,
 		Winner: NoTeam,
-		Disc:   Disc{Pos: Vec{CourtWidth / 2, CourtHeight / 2}, Holder: NoPlayer, thrower: NoPlayer},
 		Hoops: [2]Vec{
 			{HoopInset, CourtHeight / 2},
 			{CourtWidth - HoopInset, CourtHeight / 2},
 		},
 	}
 	for i := range 2 * TeamSize {
-		team := i / TeamSize
-		m.Players = append(m.Players, Player{
-			Team:   team,
-			Pos:    StartPos(i),
-			Facing: Vec{float64(1 - 2*team), 0},
-			Health: MaxHealth,
-			HitBy:  NoPlayer,
-		})
+		m.Players = append(m.Players, Player{Team: i / TeamSize, Health: MaxHealth, HitBy: NoPlayer})
 	}
+	m.lineUp()
 	return m
 }
 
-// StartPos is where player i starts a match.
+// StartPos is where player i starts a round.
 func StartPos(i int) Vec {
 	p := formation[i%TeamSize]
 	if i >= TeamSize {
@@ -157,9 +160,14 @@ func StartPos(i int) Vec {
 }
 
 // Step advances the match by one tick. inputs[i] drives Players[i]; players
-// without an input stand still. Once there is a Winner, nothing moves.
+// without an input stand still. Nothing moves during a break or once
+// the match is over.
 func (m *Match) Step(inputs []Input) {
-	if m.Winner != NoTeam {
+	if m.Over {
+		return
+	}
+	if m.Break > 0 {
+		m.Break--
 		return
 	}
 	// Contact is resolved after everyone has moved, so that neither team gains
@@ -227,6 +235,7 @@ func (m *Match) Step(inputs []Input) {
 		m.lunge(i)
 	}
 	m.stepDisc()
+	m.tickClock()
 }
 
 // lunge tackles an opposing carrier whom player i's dash has reached.

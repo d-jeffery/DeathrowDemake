@@ -50,7 +50,7 @@ func (g *Game) start(home, away sim.Team, seed uint64) {
 	g.camera.lookAt(g.match.Disc.Pos)
 }
 
-func (g *Game) over() bool { return g.match.Winner != sim.NoTeam }
+func (g *Game) over() bool { return g.match.Over }
 
 // restart begins a new match between the same teams.
 func (g *Game) restart() {
