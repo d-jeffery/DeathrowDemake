@@ -71,30 +71,69 @@ func TestPassButtonSwitchesPlayer(t *testing.T) {
 	}
 }
 
-func TestShootButtonLungesOncePerPress(t *testing.T) {
+func TestShootButtonAttacksOncePerPress(t *testing.T) {
 	g := newGame(0)
 	g.match.Disc.Pos = sim.Vec{X: 600, Y: 20}
 	p := &g.match.Players[0]
 
 	g.step(sim.Input{Shoot: true})
-	if p.Lunge == 0 {
-		t.Fatal("no lunge on the press")
+	if p.Attack != sim.Punch {
+		t.Fatalf("attack = %v, want a punch on the press", p.Attack)
 	}
-	for range 2 * sim.TicksPerSecond {
+	for range sim.TicksPerSecond {
 		g.step(sim.Input{Shoot: true})
 	}
-	if p.Lunge != 0 || !p.CanAct() {
-		t.Error("holding the button lunged again")
+	if p.Attack != sim.NoMove {
+		t.Error("holding the button attacked again")
 	}
 }
 
-func TestLosingDiscWhileChargingDoesNotLunge(t *testing.T) {
+func TestLungeButton(t *testing.T) {
+	g := newGame(0)
+	g.match.Disc.Pos = sim.Vec{X: 600, Y: 20}
+	g.step(sim.Input{Lunge: true})
+	if g.match.Players[0].Lunge == 0 {
+		t.Error("no lunge")
+	}
+}
+
+func TestKnockoutMovesControl(t *testing.T) {
+	g := newGame(0, 2)
+	g.match.Players[0].Out = true
+	g.step(sim.Input{})
+	if g.controls.player != 2 {
+		t.Errorf("controlled = %d, want 2, who can act", g.controls.player)
+	}
+
+	g = newGame(0)
+	g.match.Players[0].Out = true
+	g.step(sim.Input{})
+	if g.controls.player == 0 || g.controls.player >= sim.TeamSize {
+		t.Errorf("controlled = %d, want a teammate even if stunned", g.controls.player)
+	}
+}
+
+func TestRestart(t *testing.T) {
+	g := newGame(0)
+	g.match.Score = [2]int{3, 1}
+	g.match.Winner = 1
+	if !g.over() {
+		t.Fatal("match with a winner is not over")
+	}
+	teams := g.match.Teams
+	g.restart()
+	if g.over() || g.match.Score != [2]int{} || g.match.Teams != teams || g.match.Players[0].Health != sim.MaxHealth {
+		t.Error("restart did not begin a fresh match with the same teams")
+	}
+}
+
+func TestLosingDiscWhileChargingDoesNotAttack(t *testing.T) {
 	g := newGame(0)
 	g.give(0)
 	g.step(sim.Input{Shoot: true})
 	g.match.Disc = sim.Disc{Pos: sim.Vec{X: 600, Y: 20}, Holder: sim.NoPlayer}
 	g.step(sim.Input{Shoot: true})
-	if g.match.Players[0].Lunge != 0 {
-		t.Error("still holding shoot from the charge started a lunge")
+	if g.match.Players[0].Attack != sim.NoMove {
+		t.Error("still holding shoot from the charge started an attack")
 	}
 }

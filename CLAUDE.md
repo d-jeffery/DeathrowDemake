@@ -6,14 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), a futuristic full-contact disc sport, as a simplified top-down 2D game in Go with [Ebitengine](https://ebitengine.org) v2.
 
-**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals and AI for every player but the human's. There is no health, combat beyond the steal, match clock, menu, art or audio yet.
+**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match ends only when a whole team is knocked out. There is no blocking, throwing, match clock, substitution, menu, art or audio yet.
 
-**Controls:** move with WASD, arrows or left stick. The other two buttons depend on possession:
+**Controls:** move with WASD, arrows or left stick. The other buttons depend on possession; Enter or Start begins a new match after one ends:
 
 | Button | With the disc | Without it |
 |---|---|---|
 | J, Z or bottom face button | Pass | Switch to the teammate nearest the disc |
-| K, X or left face button | Hold to charge, release to shoot | Lunge |
+| K, X or left face button | Hold to charge, release to shoot | Attack: punch, punch, kick |
+| L, C or top face button | Nothing | Lunge |
 
 ## Commands
 
@@ -42,14 +43,16 @@ Rules that span packages:
 - **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and AI all produce that same type; this is what lets local players take over AI-controlled team members. Single-player with AI comes first, then local multiplayer. Online play is not planned.
 - **Court versus screen coordinates.** The sim only knows court coordinates. Only `camera` converts them to screen pixels, rounding to whole pixels.
 - **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` asks the AI for everyone's input, then replaces the controlled player's. Control jumps to any teammate who gains the disc, so AI players on the human's team never pass or shoot.
-- **`Input.Pass` and `Input.Lunge` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
+- **`Input.Pass`, `Input.Lunge` and `Input.Attack` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
 - **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
+
+- **Player order must not matter.** `Match.Step` moves players in index order, then resolves strikes and lunges once everyone has moved. Resolving contact inside the movement loop once let identical teams split 73 to 23, because team 0 always struck before its target had stepped away. When adding a contact rule, put it after the loop and extend `TestOrderOfPlayersDoesNotMatter`.
 
 ## Teams and AI balance
 
-- `sim.Teams` holds the teams. `Speed` and `Strength` act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
-- The last player in the formation is the goalkeeper (`isKeeper`).
-- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins and goals per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 3 to 4 goals a minute, no pairing being hopeless.
+- `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, hit damage, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
+- The goalkeeper is the last player in the formation who is still in (`isKeeper`). A lone survivor plays outfield.
+- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 to 6 goals a minute, one or two knockouts in a typical four-minute match, and wipeouts in 3% of matches or fewer. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
 - Goalkeepers move slowly on purpose: at full speed they cover the whole opening and almost nothing scores.
 
 ## Presentation
@@ -88,9 +91,18 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 
 A lunge is a short dash that can't be steered. Touching an opposing carrier knocks the disc loose and stuns them, for longer the stronger the tackling team; missing leaves the lunger unable to act for half a second. Lunges ignore everyone without the disc. The tackler can't pick the disc up at once, and every victim must stay stunned longer than that delay (`recatchDelay`).
 
+## Combat rules
+
+Tuning is in `internal/sim/combat.go`, with damage, reach and timing per move in `moves`.
+
+- Punches and kicks hit the nearest player in front of the attacker, teammates included. Being hit stuns, interrupts and drops the disc. Lunges, Deathrows and overcharging do no damage, and health never recovers.
+- After a kick the victim can't be hit until shortly after the stun, or combos would chain without escape.
+- A knocked-out player stays in `Match.Players` with `Out` set, so indices never change. Code that loops over players must skip them; `CanAct` already does.
+- AI fights through `Brain.grudges`: a player who is hit may go after the attacker, and marking players sometimes pick a fight. Whoever is going for the disc and the goalkeeper ignore grudges, so play can't stall.
+
 ## Source game
 
-Rules to adapt, from the Wikipedia article. Only the disc and steal rules above are implemented:
+Rules to adapt, from the Wikipedia article. Only the disc, steal and combat rules above are implemented:
 
 - Two teams of four play four rounds. Play continues without a pause after a goal. Most points wins, or knock out the entire opposing team.
 - Substitutions happen only between rounds.

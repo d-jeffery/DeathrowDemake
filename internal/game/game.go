@@ -20,20 +20,50 @@ type Game struct {
 	match    *sim.Match
 	controls controls
 	camera   camera
+	flashes  [2 * sim.TeamSize]flash
+	// seed is the AI seed of the current match.
+	seed uint64
 }
+
+// flash tracks how long a player lights up after being hit.
+type flash struct {
+	hits  int // hits seen so far
+	ticks int
+}
+
+const flashTicks = 5
 
 // New starts a match with the human on the home team. The seed drives the AI.
 func New(home, away sim.Team, seed uint64) *Game {
 	ebiten.SetTPS(sim.TicksPerSecond)
-	g := &Game{
-		match:    sim.NewMatch(home, away),
-		controls: controls{brain: ai.New(seed)},
-	}
-	g.camera.lookAt(g.match.Disc.Pos)
+	g := &Game{}
+	g.start(home, away, seed)
 	return g
 }
 
+func (g *Game) start(home, away sim.Team, seed uint64) {
+	*g = Game{
+		match:    sim.NewMatch(home, away),
+		controls: controls{brain: ai.New(seed)},
+		seed:     seed,
+	}
+	g.camera.lookAt(g.match.Disc.Pos)
+}
+
+func (g *Game) over() bool { return g.match.Winner != sim.NoTeam }
+
+// restart begins a new match between the same teams.
+func (g *Game) restart() {
+	g.start(g.match.Teams[0], g.match.Teams[1], g.seed+1)
+}
+
 func (g *Game) Update() error {
+	if g.over() {
+		if restartPressed() {
+			g.restart()
+		}
+		return nil
+	}
 	g.step(readInput())
 	return nil
 }
@@ -43,6 +73,13 @@ func (g *Game) step(human sim.Input) {
 	g.match.Step(g.controls.next(g.match, human))
 	g.controls.update(g.match)
 	g.camera.follow(g.match.Disc.Pos)
+	for i := range g.match.Players {
+		f := &g.flashes[i]
+		f.ticks = max(0, f.ticks-1)
+		if hits := g.match.Players[i].Hits; hits != f.hits {
+			f.hits, f.ticks = hits, flashTicks
+		}
+	}
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {

@@ -27,14 +27,14 @@ type controls struct {
 }
 
 // next returns one input per player for the coming tick. Without the disc, the
-// human's pass button switches player and the shoot button lunges.
+// human's pass button switches player and the shoot button attacks.
 func (c *controls) next(m *sim.Match, human sim.Input) []sim.Input {
 	if m.Disc.Holder != c.player {
 		if human.Pass {
 			c.player = switchTarget(m, c.player)
 			human.Pass = false
 		}
-		human.Lunge = human.Shoot && !c.shootHeld
+		human.Attack = human.Shoot && !c.shootHeld
 	}
 	c.shootHeld = human.Shoot
 
@@ -62,8 +62,18 @@ func switchTarget(m *sim.Match, current int) int {
 	return best
 }
 
-// update moves control to a teammate who has gained the disc.
+// update moves control to a teammate who has gained the disc, or away from a
+// player who has been knocked out.
 func (c *controls) update(m *sim.Match) {
+	if m.Players[c.player].Out {
+		c.player = switchTarget(m, c.player)
+	}
+	for i := range m.Players {
+		// Nobody can act right now, so take anyone still in.
+		if m.Players[c.player].Out && m.Players[i].Team == humanTeam && !m.Players[i].Out {
+			c.player = i
+		}
+	}
 	if h := m.Disc.Holder; h != sim.NoPlayer && m.Players[h].Team == humanTeam {
 		c.player = h
 	}
@@ -89,6 +99,7 @@ func readInput() sim.Input {
 	// as soon as control moves to the receiver.
 	in.Pass = inpututil.IsKeyJustPressed(ebiten.KeyJ) || inpututil.IsKeyJustPressed(ebiten.KeyZ)
 	in.Shoot = anyPressed(ebiten.KeyK, ebiten.KeyX)
+	in.Lunge = inpututil.IsKeyJustPressed(ebiten.KeyL) || inpututil.IsKeyJustPressed(ebiten.KeyC)
 
 	for _, id := range ebiten.AppendGamepadIDs(nil) {
 		if !ebiten.IsStandardGamepadLayoutAvailable(id) {
@@ -102,9 +113,23 @@ func readInput() sim.Input {
 		}
 		in.Pass = in.Pass || inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightBottom)
 		in.Shoot = in.Shoot || ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonRightLeft)
+		in.Lunge = in.Lunge || inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightTop)
 		break
 	}
 	return in
+}
+
+// restartPressed reports whether Enter or a gamepad's Start was just pressed.
+func restartPressed() bool {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		return true
+	}
+	for _, id := range ebiten.AppendGamepadIDs(nil) {
+		if inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterRight) {
+			return true
+		}
+	}
+	return false
 }
 
 func anyPressed(keys ...ebiten.Key) bool {

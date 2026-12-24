@@ -58,6 +58,9 @@ type Input struct {
 	// Lunge starts a dash along the facing direction, which knocks the disc
 	// from an opposing carrier. Set it for a single tick; carriers ignore it.
 	Lunge bool
+	// Attack starts the next punch or kick of the combo. Set it for a single
+	// tick per press; carriers ignore it.
+	Attack bool
 }
 
 type Player struct {
@@ -75,10 +78,31 @@ type Player struct {
 	// Recover is how many more ticks a missed lunge keeps the player from
 	// acting.
 	Recover int
+
+	Health int
+	// Out marks a knocked-out player, who takes no further part.
+	Out bool
+	// Hits counts the punches and kicks taken, the last of them from HitBy.
+	Hits  int
+	HitBy int
+	// Attack is the punch or kick in progress.
+	Attack Move
+
+	attackTicks int
+	// combo is the position of the next move in the combo.
+	combo      int
+	comboPause int
+	// queued means the button was pressed again during the current move.
+	queued bool
+	// guard is how many more ticks punches and kicks miss the player.
+	guard int
+	// slide is the velocity left over from a shove.
+	slide Vec
 }
 
-// CanAct reports whether the player is neither stunned nor recovering.
-func (p *Player) CanAct() bool { return p.Stun == 0 && p.Recover == 0 }
+// CanAct reports whether the player is in play and neither stunned nor
+// recovering.
+func (p *Player) CanAct() bool { return !p.Out && p.Stun == 0 && p.Recover == 0 }
 
 // Match is the complete state of a match.
 type Match struct {
@@ -91,6 +115,9 @@ type Match struct {
 	Hoops [2]Vec
 	// Score is indexed by team.
 	Score [2]int
+	// Winner is the team that knocked out the other, which ends the match. It
+	// is NoTeam until then.
+	Winner int
 }
 
 // formation is team 0's starting positions. Team 1 mirrors it.
@@ -99,8 +126,9 @@ var formation = [TeamSize]Vec{{260, 180}, {190, 80}, {190, 280}, {90, 180}}
 // NewMatch sets up a match. The home team attacks the right hoop.
 func NewMatch(home, away Team) *Match {
 	m := &Match{
-		Teams: [2]Team{home, away},
-		Disc:  Disc{Pos: Vec{CourtWidth / 2, CourtHeight / 2}, Holder: NoPlayer, thrower: NoPlayer},
+		Teams:  [2]Team{home, away},
+		Winner: NoTeam,
+		Disc:   Disc{Pos: Vec{CourtWidth / 2, CourtHeight / 2}, Holder: NoPlayer, thrower: NoPlayer},
 		Hoops: [2]Vec{
 			{HoopInset, CourtHeight / 2},
 			{CourtWidth - HoopInset, CourtHeight / 2},
@@ -112,6 +140,8 @@ func NewMatch(home, away Team) *Match {
 			Team:   team,
 			Pos:    StartPos(i),
 			Facing: Vec{float64(1 - 2*team), 0},
+			Health: MaxHealth,
+			HitBy:  NoPlayer,
 		})
 	}
 	return m
@@ -127,16 +157,30 @@ func StartPos(i int) Vec {
 }
 
 // Step advances the match by one tick. inputs[i] drives Players[i]; players
-// without an input stand still.
+// without an input stand still. Once there is a Winner, nothing moves.
 func (m *Match) Step(inputs []Input) {
+	if m.Winner != NoTeam {
+		return
+	}
+	// Contact is resolved after everyone has moved, so that neither team gains
+	// from the order of players.
+	var strikes, lunges []int
 	for i := range m.Players {
 		var in Input
 		if i < len(inputs) {
 			in = inputs[i]
 		}
 		p := &m.Players[i]
+		if p.Out {
+			continue
+		}
+		if p.guard > 0 {
+			p.guard--
+		}
 		if p.Stun > 0 {
 			p.Stun--
+			p.shift(p.slide)
+			p.slide = p.slide.Scale(slideKeep)
 			continue
 		}
 		if p.Recover > 0 {
@@ -144,12 +188,30 @@ func (m *Match) Step(inputs []Input) {
 			continue
 		}
 		carrying := m.Disc.Holder == i
+		if p.Attack == NoMove {
+			if p.comboPause > 0 {
+				p.comboPause--
+			} else {
+				p.combo = 0
+			}
+			if in.Attack && !carrying && p.Lunge == 0 {
+				p.startAttack()
+			}
+		}
+		if p.Attack != NoMove {
+			p.move(limit(in.Move).Scale(attackSpeed), m.Teams[p.Team].RunSpeed())
+			if p.attack(in.Attack) {
+				strikes = append(strikes, i)
+			}
+			continue
+		}
 		if p.Lunge == 0 && in.Lunge && !carrying {
 			p.face(in.Move)
 			p.Lunge = lungeTicks
 		}
 		if p.Lunge > 0 {
-			m.lunge(i)
+			p.shift(p.Facing.Scale(lungeSpeed * m.Teams[p.Team].RunSpeed()))
+			lunges = append(lunges, i)
 			continue
 		}
 		if carrying && in.Shoot {
@@ -160,15 +222,20 @@ func (m *Match) Step(inputs []Input) {
 			m.carry(i, in)
 		}
 	}
+	m.strike(strikes)
+	for _, i := range lunges {
+		m.lunge(i)
+	}
 	m.stepDisc()
 }
 
-// lunge moves player i along their dash and tackles an opposing carrier they
-// reach.
+// lunge tackles an opposing carrier whom player i's dash has reached.
 func (m *Match) lunge(i int) {
 	p := &m.Players[i]
 	team := m.Teams[p.Team]
-	p.shift(p.Facing.Scale(lungeSpeed * team.RunSpeed()))
+	if p.Lunge == 0 {
+		return // interrupted by a hit this tick
+	}
 	p.Lunge--
 
 	if h := m.Disc.Holder; h != NoPlayer && m.Players[h].Team != p.Team {
@@ -211,6 +278,8 @@ func (p *Player) stun(ticks int) {
 	p.Charge = 0
 	p.Lunge = 0
 	p.Recover = 0
+	p.slide = Vec{}
+	p.stopAttack()
 }
 
 // limit shortens v to length 1 if it is longer.

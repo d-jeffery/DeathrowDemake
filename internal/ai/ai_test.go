@@ -119,6 +119,68 @@ func TestPressedCarrierPasses(t *testing.T) {
 	t.Error("a pressed carrier with open teammates did not pass")
 }
 
+func TestPresserHitsCarrier(t *testing.T) {
+	m := newMatch()
+	bench(m, 1, 2, 3, 5, 6, 7)
+	m.Players[4].Stun = 5 * sim.TicksPerSecond
+	m.Players[4].Pos = m.Players[0].Pos.Add(sim.Vec{X: 18})
+	give(m, 4)
+	if !play(m, New(1), 5*sim.TicksPerSecond, func() bool { return m.Players[4].Hits > 0 }) {
+		t.Error("nobody hit a helpless carrier")
+	}
+}
+
+// brawl has player 1 hit by hitter while player 0 looks after the disc, and
+// reports whether player 1 lands a hit on them.
+func brawl(hitter int) bool {
+	m := sim.NewMatch(sim.Team{Name: "Strong", Speed: 5, Strength: 10, Defence: 5, Teamwork: 5}, average)
+	for i := range m.Players {
+		if i > 1 {
+			m.Players[i].Stun = 1 << 30
+		}
+	}
+	m.Players[hitter].Pos = m.Players[1].Pos.Add(sim.Vec{X: 40})
+	give(m, 0)
+	b := New(1)
+	in := make([]sim.Input, len(m.Players))
+	for range 10 {
+		m.Players[1].Hits++ // stands in for a series of punches
+		m.Players[1].HitBy = hitter
+		for range sim.TicksPerSecond {
+			b.Inputs(m, 0, in)
+			m.Step(in)
+			if m.Players[hitter].HitBy == 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func TestHitsBackAtOpponentsOnly(t *testing.T) {
+	if !brawl(5) {
+		t.Error("player did not hit back at an opponent")
+	}
+	if brawl(2) {
+		t.Error("player hit back at a teammate")
+	}
+}
+
+func TestKeeperIsReplacedAfterKnockout(t *testing.T) {
+	m := newMatch()
+	if !isKeeper(m, 3) || isKeeper(m, 2) {
+		t.Fatal("the last player should be the goalkeeper")
+	}
+	m.Players[3].Out = true
+	if !isKeeper(m, 2) || isKeeper(m, 3) {
+		t.Error("the next player should take over the goal")
+	}
+	m.Players[1].Out, m.Players[2].Out = true, true
+	if isKeeper(m, 0) {
+		t.Error("a lone survivor should play outfield")
+	}
+}
+
 func TestSameSeedSameMatch(t *testing.T) {
 	final := func(seed uint64) string {
 		m := newMatch()
@@ -146,12 +208,16 @@ func TestMatches(t *testing.T) {
 				t.Parallel()
 				var mu sync.Mutex
 				var wins, goals [2]int
+				var knockouts int
 				var wg sync.WaitGroup
 				for seed := range uint64(seeds) {
 					wg.Go(func() {
 						m := sim.NewMatch(home, away)
 						held, last := 0, sim.NoPlayer
 						play(m, New(seed), minutes*60*sim.TicksPerSecond, func() bool {
+							if m.Winner != sim.NoTeam {
+								return true
+							}
 							h := m.Disc.Holder
 							if h != last {
 								held, last = 0, h
@@ -174,15 +240,23 @@ func TestMatches(t *testing.T) {
 						defer mu.Unlock()
 						goals[0] += m.Score[0]
 						goals[1] += m.Score[1]
-						if m.Score[0] > m.Score[1] {
+						for i := range m.Players {
+							if m.Players[i].Out {
+								knockouts++
+							}
+						}
+						switch {
+						case m.Winner != sim.NoTeam:
+							wins[m.Winner]++
+						case m.Score[0] > m.Score[1]:
 							wins[0]++
-						} else if m.Score[1] > m.Score[0] {
+						case m.Score[1] > m.Score[0]:
 							wins[1]++
 						}
 					})
 				}
 				wg.Wait()
-				t.Logf("wins %v, goals %v", wins, goals)
+				t.Logf("wins %v, goals %v, %d knockouts in %d matches", wins, goals, knockouts, seeds)
 				if goals[0] < seeds || goals[1] < seeds {
 					t.Errorf("goals = %v over %d matches; a side hardly scores", goals, seeds)
 				}

@@ -50,7 +50,12 @@ func (t Team) tackleStun() int {
 	return 20 + (t.Strength-1)*70/9
 }
 
-// knockSpeed is how fast the disc leaves a tackled carrier.
+// knockSpeed is how fast the disc leaves a carrier who is tackled or hit.
 func (t Team) knockSpeed() float64 {
 	return (110 + 12*float64(t.Strength)) / TicksPerSecond
+}
+
+// damageScale multiplies the damage of the team's punches and kicks.
+func (t Team) damageScale() float64 {
+	return 1 + 0.08*float64(t.Strength-5)
 }

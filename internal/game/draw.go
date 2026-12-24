@@ -16,6 +16,8 @@ var (
 	lineColor    = color.RGBA{0x60, 0x70, 0x98, 0xff}
 	hoopColor    = color.RGBA{0xf0, 0x88, 0x28, 0xff}
 	markerColor  = color.RGBA{0xf8, 0xf0, 0x80, 0xff}
+	barColor     = color.RGBA{0x10, 0x14, 0x20, 0xff}
+	healthColor  = color.RGBA{0x68, 0xd0, 0x58, 0xff}
 	facingColor  = color.RGBA{0xf8, 0xf8, 0xf8, 0xff}
 	discColor    = color.RGBA{0xe8, 0xe8, 0xe0, 0xff}
 	chargedColor = color.RGBA{0x20, 0xf8, 0x38, 0xff}
@@ -36,7 +38,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawCourt(screen)
 	g.drawAim(screen)
 	for i := range g.match.Players {
-		g.drawPlayer(screen, &g.match.Players[i])
+		if !g.match.Players[i].Out {
+			g.drawPlayer(screen, i)
+		}
 	}
 	g.drawMarker(screen)
 	g.drawDisc(screen)
@@ -46,6 +50,15 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	ebitenutil.DebugPrintAt(screen, home, ScreenWidth/2-glyphWidth*(len(home)+1), 4)
 	ebitenutil.DebugPrintAt(screen, "-", ScreenWidth/2-glyphWidth/2, 4)
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%d %s", g.match.Score[1], g.match.Teams[1].Name), ScreenWidth/2+glyphWidth, 4)
+
+	if g.over() {
+		for i, line := range []string{
+			g.match.Teams[g.match.Winner].Name + " win by knockout",
+			"Press Enter or Start to play again",
+		} {
+			ebitenutil.DebugPrintAt(screen, line, (ScreenWidth-glyphWidth*len(line))/2, ScreenHeight/2-20+16*i)
+		}
+	}
 }
 
 func (g *Game) drawCourt(screen *ebiten.Image) {
@@ -76,8 +89,19 @@ func (g *Game) drawAim(screen *ebiten.Image) {
 	}
 }
 
-func (g *Game) drawPlayer(screen *ebiten.Image, p *sim.Player) {
+func (g *Game) drawPlayer(screen *ebiten.Image, i int) {
+	p := &g.match.Players[i]
 	x, y := g.camera.toScreen(p.Pos)
+
+	const barWidth = 14
+	vector.FillRect(screen, x-barWidth/2, y-14, barWidth, 2, barColor, false)
+	left := float32((p.Health*barWidth + sim.MaxHealth - 1) / sim.MaxHealth)
+	vector.FillRect(screen, x-barWidth/2, y-14, left, 2, healthColor, false)
+
+	if g.flashes[i].ticks > 0 {
+		vector.FillCircle(screen, x, y, sim.PlayerRadius, facingColor, false)
+		return
+	}
 	if !p.CanAct() {
 		vector.FillCircle(screen, x, y, sim.PlayerRadius, dimColors[p.Team], false)
 		return
@@ -90,6 +114,15 @@ func (g *Game) drawPlayer(screen *ebiten.Image, p *sim.Player) {
 		}
 	}
 	vector.FillCircle(screen, x, y, sim.PlayerRadius, teamColors[p.Team], false)
+	if p.Striking() {
+		// A fist close by, or a larger foot further out.
+		out, size := 11.0, float32(4)
+		if p.Attack == sim.Kick {
+			out, size = 15, 6
+		}
+		sx, sy := g.camera.toScreen(p.Pos.Add(p.Facing.Scale(out)))
+		vector.FillRect(screen, sx-size/2, sy-size/2, size, size, facingColor, false)
+	}
 	x, y = g.camera.toScreen(p.Pos.Add(p.Facing.Scale(sim.PlayerRadius / 2)))
 	vector.FillRect(screen, x-1, y-1, 3, 3, facingColor, false)
 }
@@ -97,7 +130,11 @@ func (g *Game) drawPlayer(screen *ebiten.Image, p *sim.Player) {
 // drawMarker rings the controlled player. The ring stays at the screen's edge
 // when the player is outside the view.
 func (g *Game) drawMarker(screen *ebiten.Image) {
-	x, y := g.camera.toScreen(g.match.Players[g.controls.player].Pos)
+	p := &g.match.Players[g.controls.player]
+	if p.Out {
+		return
+	}
+	x, y := g.camera.toScreen(p.Pos)
 	x = max(markerMargin, min(x, ScreenWidth-markerMargin))
 	y = max(markerMargin, min(y, ScreenHeight-markerMargin))
 	vector.StrokeCircle(screen, x, y, sim.PlayerRadius+2, 1, markerColor, false)

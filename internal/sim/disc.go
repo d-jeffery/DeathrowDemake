@@ -112,7 +112,7 @@ func (m *Match) passTarget(i int) int {
 	best, bestCos, bestDist := NoPlayer, 0.0, 0.0
 	for j := range m.Players {
 		p := &m.Players[j]
-		if j == i || p.Team != from.Team || p.Stun > 0 {
+		if j == i || p.Team != from.Team || p.Out || p.Stun > 0 {
 			continue
 		}
 		to := p.Pos.Sub(from.Pos)
@@ -143,7 +143,7 @@ func (m *Match) stepDisc() {
 	catcher, catchAt, catchDist := NoPlayer, math.Inf(1), 0.0
 	for i := range m.Players {
 		p := &m.Players[i]
-		if p.Stun > 0 || (i == d.thrower && d.recatch > 0) {
+		if p.Out || p.Stun > 0 || (i == d.thrower && d.recatch > 0) {
 			continue
 		}
 		at, ok := firstTouch(from, to, p.Pos)
@@ -168,12 +168,13 @@ func (m *Match) stepDisc() {
 
 	if catcher != NoPlayer {
 		m.Players[catcher].Lunge = 0
+		m.Players[catcher].stopAttack()
 		*d = Disc{Pos: carriedPos(&m.Players[catcher]), State: DiscHeld, Holder: catcher, thrower: NoPlayer}
 		return
 	}
 
 	d.Advance()
-	if scorer != noTeam {
+	if scorer != NoTeam {
 		m.Score[scorer]++
 		d.loosen(goalKeep)
 	}
@@ -192,13 +193,14 @@ func (d *Disc) Advance() {
 	d.bounce()
 }
 
-const noTeam = -1
+// NoTeam stands for neither team.
+const NoTeam = -1
 
 // goalCrossing reports where along the path a shot goes through a hoop, as a
-// fraction, and which team scores. Without a goal it returns +Inf and noTeam.
+// fraction, and which team scores. Without a goal it returns +Inf and NoTeam.
 func (m *Match) goalCrossing(from, to Vec) (at float64, scorer int) {
 	if m.Disc.State != DiscShot {
-		return math.Inf(1), noTeam
+		return math.Inf(1), NoTeam
 	}
 	for i, hoop := range m.Hoops {
 		var crossed bool
@@ -216,7 +218,7 @@ func (m *Match) goalCrossing(from, to Vec) (at float64, scorer int) {
 			return at, 1 - i
 		}
 	}
-	return math.Inf(1), noTeam
+	return math.Inf(1), NoTeam
 }
 
 // loosen ends a pass or shot, keeping a fraction of its speed.
