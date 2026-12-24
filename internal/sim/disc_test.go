@@ -11,10 +11,13 @@ var (
 	up    = Vec{0, -1}
 )
 
+// average has 5 for every attribute.
+var average = Team{Name: "Average", Speed: 5, Strength: 5, Defence: 5, Teamwork: 5}
+
 // setup returns a match with only the given players. If any are given, the
 // first one holds the disc.
 func setup(players ...Player) *Match {
-	m := NewMatch()
+	m := NewMatch(average, average)
 	m.Players = players
 	if len(players) > 0 {
 		m.Disc = Disc{State: DiscHeld, Holder: 0, thrower: NoPlayer, Pos: carriedPos(&players[0])}
@@ -35,7 +38,7 @@ func shoot(m *Match, charge int) {
 }
 
 func TestPickup(t *testing.T) {
-	m := NewMatch()
+	m := NewMatch(average, average)
 	for range TicksPerSecond {
 		m.Step([]Input{{Move: right}})
 	}
@@ -148,7 +151,7 @@ func TestShotCharge(t *testing.T) {
 func TestChargingSlowsCarrier(t *testing.T) {
 	m := setup(Player{Pos: Vec{300, 100}, Facing: right})
 	steps(m, 10, Input{Move: right, Shoot: true})
-	if got, want := m.Players[0].Pos.X, 300+10*playerSpeed*chargingSpeed; math.Abs(got-want) > 1e-9 {
+	if got, want := m.Players[0].Pos.X, 300+10*average.RunSpeed()*chargingSpeed; math.Abs(got-want) > 1e-9 {
 		t.Errorf("x = %v, want %v", got, want)
 	}
 }

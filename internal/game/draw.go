@@ -20,8 +20,8 @@ var (
 	discColor    = color.RGBA{0xe8, 0xe8, 0xe0, 0xff}
 	chargedColor = color.RGBA{0x20, 0xf8, 0x38, 0xff}
 
-	teamColors    = [2]color.RGBA{{0xd8, 0x40, 0x48, 0xff}, {0x48, 0x80, 0xe8, 0xff}}
-	stunnedColors = [2]color.RGBA{{0x70, 0x30, 0x40, 0xff}, {0x30, 0x48, 0x80, 0xff}}
+	teamColors = [2]color.RGBA{{0xd8, 0x40, 0x48, 0xff}, {0x48, 0x80, 0xe8, 0xff}}
+	dimColors  = [2]color.RGBA{{0x70, 0x30, 0x40, 0xff}, {0x30, 0x48, 0x80, 0xff}}
 )
 
 const (
@@ -41,9 +41,11 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawMarker(screen)
 	g.drawDisc(screen)
 
-	score := fmt.Sprintf("%d - %d", g.match.Score[0], g.match.Score[1])
+	home := fmt.Sprintf("%s %d", g.match.Teams[0].Name, g.match.Score[0])
 	const glyphWidth = 6
-	ebitenutil.DebugPrintAt(screen, score, (ScreenWidth-glyphWidth*len(score))/2, 4)
+	ebitenutil.DebugPrintAt(screen, home, ScreenWidth/2-glyphWidth*(len(home)+1), 4)
+	ebitenutil.DebugPrintAt(screen, "-", ScreenWidth/2-glyphWidth/2, 4)
+	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%d %s", g.match.Score[1], g.match.Teams[1].Name), ScreenWidth/2+glyphWidth, 4)
 }
 
 func (g *Game) drawCourt(screen *ebiten.Image) {
@@ -76,9 +78,16 @@ func (g *Game) drawAim(screen *ebiten.Image) {
 
 func (g *Game) drawPlayer(screen *ebiten.Image, p *sim.Player) {
 	x, y := g.camera.toScreen(p.Pos)
-	if p.Stun > 0 {
-		vector.FillCircle(screen, x, y, sim.PlayerRadius, stunnedColors[p.Team], false)
+	if !p.CanAct() {
+		vector.FillCircle(screen, x, y, sim.PlayerRadius, dimColors[p.Team], false)
 		return
+	}
+	if p.Lunge > 0 {
+		// A trail that shrinks away behind the player.
+		for i := 2; i >= 1; i-- {
+			tx, ty := g.camera.toScreen(p.Pos.Sub(p.Facing.Scale(float64(i) * sim.PlayerRadius)))
+			vector.FillCircle(screen, tx, ty, float32(sim.PlayerRadius-2*i), dimColors[p.Team], false)
+		}
 	}
 	vector.FillCircle(screen, x, y, sim.PlayerRadius, teamColors[p.Team], false)
 	x, y = g.camera.toScreen(p.Pos.Add(p.Facing.Scale(sim.PlayerRadius / 2)))

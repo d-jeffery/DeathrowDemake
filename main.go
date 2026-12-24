@@ -1,21 +1,42 @@
 package main
 
 import (
+	"flag"
+	"fmt"
 	"log"
+	"math/rand/v2"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"deathrowdemake/internal/game"
+	"deathrowdemake/internal/sim"
 )
 
 const windowScale = 3
 
 func main() {
+	home := teamFlag("home", "seacats", "your team")
+	away := teamFlag("away", "demons", "the opposing team")
+	flag.Parse()
+
 	ebiten.SetWindowTitle("Deathrow Demake")
 	ebiten.SetWindowSize(game.ScreenWidth*windowScale, game.ScreenHeight*windowScale)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
-	if err := ebiten.RunGame(game.New()); err != nil {
+	if err := ebiten.RunGame(game.New(*home, *away, rand.Uint64())); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// teamFlag defines a flag that takes a team's key.
+func teamFlag(name, key, usage string) *sim.Team {
+	team, err := sim.FindTeam(key)
+	if err != nil {
+		log.Fatal(err)
+	}
+	flag.Func(name, fmt.Sprintf("%s (default %s)", usage, key), func(s string) (err error) {
+		team, err = sim.FindTeam(s)
+		return err
+	})
+	return &team
 }

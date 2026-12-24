@@ -1,0 +1,502 @@
+// Package ai plays the players no human controls. It sees the match only
+// through package sim and answers with the same inputs a human would give.
+package ai
+
+import (
+	"math"
+	"math/rand/v2"
+
+	"deathrowdemake/internal/sim"
+)
+
+// Tuning shared by all teams. Distances are in court units, times in ticks.
+const (
+	aimError       = 0.07 // largest error of a shot, in radians
+	carrierDelay   = 12   // time between a carrier's decisions
+	effortTime     = 90   // time between rolls for helping or drifting
+	shotRange      = 270
+	pressured      = 36   // an opponent this close makes the carrier look for a pass
+	unpressured    = 60   // with nobody this close there is time to charge
+	deathrowChance = 0.3  // of going for a full charge when there is time
+	gambleChance   = 0.12 // of going for one anyway when the line is blocked
+	lungeRange     = 42
+	maxHold        = 5 * sim.TicksPerSecond
+
+	keeperDepth = 26 // how far in front of the hoop the goalkeeper stands
+	keeperReach = 75 // how far from the hoop the goalkeeper goes for the disc
+)
+
+type role int
+
+const (
+	roleMove  role = iota // go to the target and stay there
+	roleDrift             // the same, without hurrying
+	roleChase             // get to a free disc
+	rolePress             // go at the opposing carrier and lunge
+	roleCarry             // advance with the disc
+	roleShoot             // charge and fire
+	rolePass              // pass to the player in mate
+)
+
+// mind is what one player is currently trying to do.
+type mind struct {
+	role   role
+	target sim.Vec
+	// spot is where an attacking player wants to be. It lasts for spotTicks.
+	spot      sim.Vec
+	spotTicks int
+	// wait is the time until the next decision.
+	wait int
+	// helping is false while a player neglects their teammates.
+	helping     bool
+	effortTicks int
+	held        int
+
+	mate      int
+	aim       sim.Vec
+	aimOffset float64
+	charge    int
+	// gamble means finishing the charge even with an opponent closing in.
+	gamble bool
+}
+
+// Brain decides for every AI player in a match. The same seed and the same
+// match always lead to the same decisions.
+type Brain struct {
+	rng   *rand.Rand
+	minds [2 * sim.TeamSize]mind
+}
+
+func New(seed uint64) *Brain {
+	return &Brain{rng: rand.New(rand.NewPCG(seed, 0))}
+}
+
+// Inputs fills in[i] for every player except human, which may be
+// sim.NoPlayer. in must have one element per player.
+func (b *Brain) Inputs(m *sim.Match, human int, in []sim.Input) {
+	for i := range m.Players {
+		in[i] = sim.Input{}
+		if i == human || !m.Players[i].CanAct() {
+			b.minds[i] = mind{}
+			continue
+		}
+		in[i] = b.play(m, human, i)
+	}
+}
+
+func (b *Brain) play(m *sim.Match, human, i int) sim.Input {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	team := m.Teams[p.Team]
+	carrying := m.Disc.Holder == i
+
+	md.wait--
+	md.spotTicks--
+	if md.effortTicks--; md.effortTicks <= 0 {
+		md.effortTicks = effortTime
+		md.helping = b.chance(0.5 + 0.05*float64(team.Teamwork))
+	}
+
+	if !carrying {
+		md.held = 0
+		if md.role >= roleCarry || md.wait <= 0 {
+			md.wait = 26 - 2*team.Defence
+			b.decide(m, human, i)
+		}
+		return b.act(m, i)
+	}
+
+	md.held++
+	switch {
+	case md.role < roleCarry:
+		// Just gained the disc: take a moment to look around.
+		md.role, md.wait, md.spotTicks = roleCarry, carrierDelay, 0
+	case md.role == roleCarry && md.wait <= 0:
+		md.wait = carrierDelay
+		b.decideCarrier(m, i)
+	}
+	return b.actCarrier(m, i)
+}
+
+// decide picks the role of a player without the disc.
+func (b *Brain) decide(m *sim.Match, human, i int) {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	holder := m.Disc.Holder
+	disc := m.Disc.Pos
+	own := ownHoop(m, p.Team)
+
+	if isKeeper(i) {
+		near := dist(disc, own) < keeperReach
+		switch {
+		case near && holder == sim.NoPlayer:
+			md.role = roleChase
+		case near && m.Players[holder].Team != p.Team:
+			md.role = rolePress
+		default:
+			md.role, md.target = roleDrift, keeperSpot(m, p.Team)
+		}
+		return
+	}
+
+	if holder == sim.NoPlayer || m.Players[holder].Team != p.Team {
+		if b.goesForDisc(m, human, i) {
+			md.role = roleChase
+			if holder != sim.NoPlayer {
+				md.role = rolePress
+			}
+			return
+		}
+	}
+	if !md.helping {
+		md.role, md.target = roleDrift, homeSpot(i)
+		return
+	}
+
+	md.role = roleMove
+	switch {
+	case holder == sim.NoPlayer:
+		// Stay in shape, shifted toward the disc.
+		home := homeSpot(i)
+		md.target = sim.Vec{X: home.X + (disc.X-sim.CourtWidth/2)*0.6, Y: home.Y + (disc.Y-home.Y)*0.2}
+	case m.Players[holder].Team == p.Team:
+		if md.spotTicks <= 0 {
+			md.spot, md.spotTicks = b.openSpot(m, i), 60
+		}
+		md.target = md.spot
+	default:
+		md.target = markSpot(m, human, i)
+	}
+}
+
+// goesForDisc reports whether player i is their team's quickest AI outfield
+// player to the disc.
+func (b *Brain) goesForDisc(m *sim.Match, human, i int) bool {
+	best, bestTime := sim.NoPlayer, math.Inf(1)
+	for j := range m.Players {
+		p := &m.Players[j]
+		if j == human || isKeeper(j) || p.Team != m.Players[i].Team || !p.CanAct() {
+			continue
+		}
+		if _, t := intercept(m, j); t < bestTime {
+			best, bestTime = j, t
+		}
+	}
+	return best == i
+}
+
+// openSpot looks for a place ahead of the carrier where a pass can arrive.
+func (b *Brain) openSpot(m *sim.Match, i int) sim.Vec {
+	p := &m.Players[i]
+	carrier := m.Players[m.Disc.Holder].Pos
+	goal, dir := targetHoop(m, p.Team), attackDir(p.Team)
+	best, bestScore := p.Pos, math.Inf(-1)
+	for range 8 {
+		spot := sim.Vec{
+			X: carrier.X + dir*(b.rng.Float64()*200-40),
+			Y: 40 + b.rng.Float64()*(sim.CourtHeight-80),
+		}
+		spot.X = max(60, min(spot.X, sim.CourtWidth-60))
+		score := min(nearestOpponent(m, p.Team, spot), 80)
+		score += min(laneClearance(m, p.Team, carrier, spot), 40)
+		score -= 0.3 * dist(p.Pos, spot)
+		score -= 0.15 * dist(spot, goal)
+		for j := range m.Players {
+			if j != i && m.Players[j].Team == p.Team {
+				score -= max(0, 80-dist(m.Players[j].Pos, spot))
+			}
+		}
+		if score > bestScore {
+			best, bestScore = spot, score
+		}
+	}
+	return best
+}
+
+// markSpot pairs the team's free outfield players with the opponents nearest
+// to them, and places player i between their opponent and the hoop.
+func markSpot(m *sim.Match, human, i int) sim.Vec {
+	p := &m.Players[i]
+	own := ownHoop(m, p.Team)
+	taken := [2 * sim.TeamSize]bool{}
+	for j := range m.Players {
+		q := &m.Players[j]
+		if j == human || isKeeper(j) || q.Team != p.Team {
+			continue
+		}
+		mark, best := sim.NoPlayer, math.Inf(1)
+		for k := range m.Players {
+			o := &m.Players[k]
+			if o.Team == p.Team || k == m.Disc.Holder || isKeeper(k) || taken[k] {
+				continue
+			}
+			if d := dist(q.Pos, o.Pos); d < best {
+				mark, best = k, d
+			}
+		}
+		if mark == sim.NoPlayer {
+			break
+		}
+		taken[mark] = true
+		if j == i {
+			gap := 55 - 3*float64(m.Teams[p.Team].Defence)
+			pos := m.Players[mark].Pos
+			return pos.Add(unit(own.Sub(pos)).Scale(gap))
+		}
+	}
+	return homeSpot(i)
+}
+
+func keeperSpot(m *sim.Match, team int) sim.Vec {
+	own := ownHoop(m, team)
+	y := (m.Disc.Pos.Y - own.Y) * 0.4
+	return sim.Vec{X: own.X + attackDir(team)*keeperDepth, Y: own.Y + max(-34, min(y, 34))}
+}
+
+// act carries out the role of a player without the disc.
+func (b *Brain) act(m *sim.Match, i int) sim.Input {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	switch md.role {
+	case roleChase:
+		if m.Disc.Holder == sim.NoPlayer {
+			at, _ := intercept(m, i)
+			return sim.Input{Move: toward(m, i, at)}
+		}
+	case rolePress:
+		if h := m.Disc.Holder; h != sim.NoPlayer && m.Players[h].Team != p.Team {
+			prey := m.Players[h].Pos
+			in := sim.Input{Move: unit(prey.Sub(p.Pos))}
+			eager := 0.002 + 0.001*float64(m.Teams[p.Team].Defence)
+			in.Lunge = dist(p.Pos, prey) < lungeRange && b.chance(eager)
+			return in
+		}
+	case roleDrift:
+		return sim.Input{Move: toward(m, i, md.target).Scale(0.5)}
+	case roleMove:
+		return sim.Input{Move: toward(m, i, md.target)}
+	}
+	// The situation changed since the last decision, and the player has not
+	// noticed yet.
+	return sim.Input{}
+}
+
+// decideCarrier chooses between shooting, passing and carrying on.
+func (b *Brain) decideCarrier(m *sim.Match, i int) {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	pressure := nearestOpponent(m, p.Team, p.Pos)
+	mustAct := md.held > maxHold
+
+	if b.considerShot(m, i, pressure, mustAct) {
+		return
+	}
+
+	willing := 0.25 + 0.07*float64(m.Teams[p.Team].Teamwork)
+	if pressure > pressured {
+		willing *= 0.2
+	}
+	if mustAct || b.chance(willing) {
+		if mate := bestPass(m, i); mate != sim.NoPlayer {
+			md.role, md.mate = rolePass, mate
+			return
+		}
+	}
+
+	goal := targetHoop(m, p.Team)
+	if md.spotTicks <= 0 || dist(p.Pos, md.spot) < 10 {
+		md.spotTicks = 2 * sim.TicksPerSecond
+		md.spot = sim.Vec{
+			X: goal.X - attackDir(p.Team)*(70+b.rng.Float64()*80),
+			Y: goal.Y + b.rng.Float64()*160 - 80,
+		}
+	}
+	md.target = md.spot
+}
+
+// considerShot starts a shot if one looks promising.
+func (b *Brain) considerShot(m *sim.Match, i int, pressure float64, mustAct bool) bool {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	goal := targetHoop(m, p.Team)
+	ahead := (goal.X - p.Pos.X) * attackDir(p.Team)
+	if ahead < 25 || (dist(p.Pos, goal) > shotRange && !mustAct) {
+		return false
+	}
+
+	// Aim at the part of the opening that is hardest to block.
+	best, bestClear := 0.0, math.Inf(-1)
+	for offset := -8.0; offset <= 8; offset += 4 {
+		aim := sim.Vec{X: goal.X, Y: goal.Y + offset}
+		if c := laneClearance(m, p.Team, p.Pos, aim); c > bestClear {
+			best, bestClear = offset, c
+		}
+	}
+	clear := bestClear > sim.PlayerRadius+sim.DiscRadius
+
+	gamble := false
+	switch {
+	case pressure > unpressured && b.chance(deathrowChance):
+		// Nobody can stop a Deathrow, so the line need not be clear.
+		md.charge = sim.FullCharge + 3
+	case clear:
+		md.charge = 10 + b.rng.IntN(20)
+	case mustAct || b.chance(gambleChance):
+		md.charge = sim.FullCharge + 3
+		gamble = true
+	default:
+		return false
+	}
+	md.role, md.gamble = roleShoot, gamble
+	md.aim = sim.Vec{X: goal.X, Y: goal.Y + best}
+	md.aimOffset = (b.rng.Float64()*2 - 1) * aimError
+	return true
+}
+
+// bestPass finds the teammate best placed to receive, or sim.NoPlayer.
+func bestPass(m *sim.Match, i int) int {
+	p := &m.Players[i]
+	goal := targetHoop(m, p.Team)
+	best, bestScore := sim.NoPlayer, math.Inf(-1)
+	for j := range m.Players {
+		q := &m.Players[j]
+		if j == i || isKeeper(j) || q.Team != p.Team || !q.CanAct() {
+			continue
+		}
+		clear := laneClearance(m, p.Team, p.Pos, q.Pos)
+		if d := dist(p.Pos, q.Pos); clear < 18 || d < 50 || d > 330 {
+			continue
+		}
+		score := min(clear, 60) + min(nearestOpponent(m, p.Team, q.Pos), 80) - 0.3*dist(q.Pos, goal)
+		if score > bestScore {
+			best, bestScore = j, score
+		}
+	}
+	return best
+}
+
+func (b *Brain) actCarrier(m *sim.Match, i int) sim.Input {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	switch md.role {
+	case rolePass:
+		md.role = roleCarry
+		return sim.Input{Move: unit(m.Players[md.mate].Pos.Sub(p.Pos)), Pass: true}
+	case roleShoot:
+		aim := rotate(unit(md.aim.Sub(p.Pos)), md.aimOffset)
+		rushed := !md.gamble && nearestOpponent(m, p.Team, p.Pos) < 28
+		close := (md.aim.X-p.Pos.X)*attackDir(p.Team) < 22
+		if p.Charge >= md.charge || (p.Charge > 0 && (rushed || close)) {
+			md.role = roleCarry
+			return sim.Input{Move: aim}
+		}
+		return sim.Input{Move: aim, Shoot: true}
+	}
+	if md.target == (sim.Vec{}) {
+		return sim.Input{}
+	}
+
+	// Run for the target, bending away from opponents in the way.
+	dir := unit(md.target.Sub(p.Pos))
+	for j := range m.Players {
+		o := &m.Players[j]
+		if o.Team == p.Team || !o.CanAct() {
+			continue
+		}
+		away := p.Pos.Sub(o.Pos)
+		if d := away.Len(); d > 0 && d < 60 {
+			dir = dir.Add(away.Scale((60 - d) / 60 * 1.2 / d))
+		}
+	}
+	return sim.Input{Move: unit(dir)}
+}
+
+func (b *Brain) chance(p float64) bool { return b.rng.Float64() < p }
+
+// intercept estimates where and how soon player i can meet the disc.
+func intercept(m *sim.Match, i int) (sim.Vec, float64) {
+	p := &m.Players[i]
+	speed := m.Teams[p.Team].RunSpeed()
+	d := m.Disc
+	if d.Holder != sim.NoPlayer {
+		return d.Pos, dist(p.Pos, d.Pos) / speed
+	}
+	const horizon = 90
+	for t := range horizon {
+		if dist(p.Pos, d.Pos) <= float64(t)*speed+sim.PlayerRadius {
+			return d.Pos, float64(t)
+		}
+		d.Advance()
+	}
+	return d.Pos, max(horizon, dist(p.Pos, d.Pos)/speed)
+}
+
+// toward steers player i to a point without overshooting it.
+func toward(m *sim.Match, i int, to sim.Vec) sim.Vec {
+	p := &m.Players[i]
+	v := to.Sub(p.Pos)
+	speed := m.Teams[p.Team].RunSpeed()
+	if v.Len() <= speed {
+		return v.Scale(1 / speed)
+	}
+	return unit(v)
+}
+
+// nearestOpponent is the distance from a point to the closest opponent of team
+// who can act.
+func nearestOpponent(m *sim.Match, team int, from sim.Vec) float64 {
+	best := math.Inf(1)
+	for j := range m.Players {
+		if o := &m.Players[j]; o.Team != team && o.CanAct() {
+			best = min(best, dist(from, o.Pos))
+		}
+	}
+	return best
+}
+
+// laneClearance is how far the nearest able opponent of team is from the
+// straight line between two points.
+func laneClearance(m *sim.Match, team int, from, to sim.Vec) float64 {
+	best := math.Inf(1)
+	line := to.Sub(from)
+	length2 := line.X*line.X + line.Y*line.Y
+	for j := range m.Players {
+		o := &m.Players[j]
+		if o.Team == team || !o.CanAct() {
+			continue
+		}
+		t := 0.0
+		if length2 > 0 {
+			rel := o.Pos.Sub(from)
+			t = max(0, min((rel.X*line.X+rel.Y*line.Y)/length2, 1))
+		}
+		best = min(best, dist(o.Pos, from.Add(line.Scale(t))))
+	}
+	return best
+}
+
+// isKeeper reports whether player i is their team's goalkeeper, the last in
+// the formation.
+func isKeeper(i int) bool { return i%sim.TeamSize == sim.TeamSize-1 }
+
+func homeSpot(i int) sim.Vec { return sim.StartPos(i) }
+
+func ownHoop(m *sim.Match, team int) sim.Vec    { return m.Hoops[team] }
+func targetHoop(m *sim.Match, team int) sim.Vec { return m.Hoops[1-team] }
+
+// attackDir is the sign of X toward the hoop that team attacks.
+func attackDir(team int) float64 { return float64(1 - 2*team) }
+
+func dist(a, b sim.Vec) float64 { return a.Sub(b).Len() }
+
+func unit(v sim.Vec) sim.Vec {
+	if l := v.Len(); l > 0 {
+		return v.Scale(1 / l)
+	}
+	return v
+}
+
+func rotate(v sim.Vec, angle float64) sim.Vec {
+	sin, cos := math.Sincos(angle)
+	return sim.Vec{X: v.X*cos - v.Y*sin, Y: v.X*sin + v.Y*cos}
+}

@@ -1,0 +1,195 @@
+package ai
+
+import (
+	"fmt"
+	"sync"
+	"testing"
+
+	"deathrowdemake/internal/sim"
+)
+
+var average = sim.Team{Name: "Average", Speed: 5, Strength: 5, Defence: 5, Teamwork: 5}
+
+func newMatch() *sim.Match { return sim.NewMatch(average, average) }
+
+// give hands player i the disc.
+func give(m *sim.Match, i int) {
+	m.Disc = sim.Disc{Pos: m.Players[i].Pos, State: sim.DiscHeld, Holder: i}
+}
+
+// bench takes players out of play for the whole test.
+func bench(m *sim.Match, players ...int) {
+	for _, i := range players {
+		m.Players[i].Stun = 1 << 30
+	}
+}
+
+// play steps the match with AI for everyone until done returns true, and
+// reports whether it did within the given ticks.
+func play(m *sim.Match, b *Brain, ticks int, done func() bool) bool {
+	in := make([]sim.Input, len(m.Players))
+	for range ticks {
+		b.Inputs(m, sim.NoPlayer, in)
+		m.Step(in)
+		if done() {
+			return true
+		}
+	}
+	return false
+}
+
+func TestHumanPlayerIsLeftAlone(t *testing.T) {
+	m := newMatch()
+	b := New(1)
+	in := make([]sim.Input, len(m.Players))
+	for range 60 {
+		b.Inputs(m, 0, in)
+		if in[0] != (sim.Input{}) {
+			t.Fatalf("input for the human player: %+v", in[0])
+		}
+		m.Step(in)
+	}
+}
+
+func TestNearestPlayerFetchesDisc(t *testing.T) {
+	m := newMatch()
+	bench(m, 4, 5, 6, 7)
+	m.Disc.Pos = sim.Vec{X: 230, Y: 60} // closest to player 1
+	if !play(m, New(1), 120, func() bool { return m.Disc.Holder != sim.NoPlayer }) {
+		t.Fatal("nobody fetched the disc")
+	}
+	if m.Disc.Holder != 1 {
+		t.Errorf("holder = %d, want 1", m.Disc.Holder)
+	}
+}
+
+func TestSomeoneChasesWhenHumanIsNearest(t *testing.T) {
+	m := newMatch()
+	bench(m, 4, 5, 6, 7)
+	b := New(1)
+	in := make([]sim.Input, len(m.Players))
+	for range 180 {
+		b.Inputs(m, 0, in) // player 0, the nearest, stands still
+		m.Step(in)
+		if m.Disc.Holder != sim.NoPlayer {
+			return
+		}
+	}
+	t.Error("the AI left the disc to an idle human")
+}
+
+func TestKeeperStaysHome(t *testing.T) {
+	m := newMatch()
+	keeper := sim.TeamSize - 1
+	play(m, New(1), 20*sim.TicksPerSecond, func() bool {
+		if m.Disc.Holder == keeper {
+			return true // from here on the keeper is a carrier
+		}
+		if d := dist(m.Players[keeper].Pos, ownHoop(m, 0)); d > keeperReach+60 {
+			t.Fatalf("keeper is %v from the hoop", d)
+		}
+		return false
+	})
+}
+
+func TestCarrierScoresWhenUnopposed(t *testing.T) {
+	m := newMatch()
+	bench(m, 1, 2, 3, 4, 5, 6, 7)
+	give(m, 0)
+	if !play(m, New(1), 20*sim.TicksPerSecond, func() bool { return m.Score[0] > 0 }) {
+		t.Error("no goal by an unopposed carrier")
+	}
+}
+
+func TestPressedCarrierPasses(t *testing.T) {
+	m := newMatch()
+	bench(m, 3, 5, 6, 7)
+	m.Players[4].Pos = m.Players[0].Pos.Add(sim.Vec{X: 30})
+	give(m, 0)
+	in := make([]sim.Input, len(m.Players))
+	b := New(1)
+	for range 2 * sim.TicksPerSecond {
+		b.Inputs(m, sim.NoPlayer, in)
+		in[4] = sim.Input{} // stands in the way without tackling
+		m.Step(in)
+		if m.Disc.State == sim.DiscPass {
+			return
+		}
+	}
+	t.Error("a pressed carrier with open teammates did not pass")
+}
+
+func TestSameSeedSameMatch(t *testing.T) {
+	final := func(seed uint64) string {
+		m := newMatch()
+		play(m, New(seed), 60*sim.TicksPerSecond, func() bool { return false })
+		return fmt.Sprint(m.Score, m.Players, m.Disc)
+	}
+	if final(1) != final(1) {
+		t.Error("the same seed gave different matches")
+	}
+	if final(1) == final(2) {
+		t.Error("different seeds gave the same match")
+	}
+}
+
+// TestMatches plays every pairing several times. It guards against changes
+// that make matches stall or one team unbeatable.
+func TestMatches(t *testing.T) {
+	const (
+		seeds   = 12
+		minutes = 4
+	)
+	for a, home := range sim.Teams {
+		for _, away := range sim.Teams[a+1:] {
+			t.Run(home.Key()+"-"+away.Key(), func(t *testing.T) {
+				t.Parallel()
+				var mu sync.Mutex
+				var wins, goals [2]int
+				var wg sync.WaitGroup
+				for seed := range uint64(seeds) {
+					wg.Go(func() {
+						m := sim.NewMatch(home, away)
+						held, last := 0, sim.NoPlayer
+						play(m, New(seed), minutes*60*sim.TicksPerSecond, func() bool {
+							h := m.Disc.Holder
+							if h != last {
+								held, last = 0, h
+							}
+							// With NoPlayer this counts how long the disc is free.
+							held++
+							if held > 8*sim.TicksPerSecond {
+								t.Errorf("seed %d: holder has been %d for too long", seed, h)
+								return true
+							}
+							for i := range m.Players {
+								if m.Players[i].Charge > sim.Overcharge-20 {
+									t.Errorf("seed %d: player %d nearly overcharged", seed, i)
+									return true
+								}
+							}
+							return false
+						})
+						mu.Lock()
+						defer mu.Unlock()
+						goals[0] += m.Score[0]
+						goals[1] += m.Score[1]
+						if m.Score[0] > m.Score[1] {
+							wins[0]++
+						} else if m.Score[1] > m.Score[0] {
+							wins[1]++
+						}
+					})
+				}
+				wg.Wait()
+				t.Logf("wins %v, goals %v", wins, goals)
+				if goals[0] < seeds || goals[1] < seeds {
+					t.Errorf("goals = %v over %d matches; a side hardly scores", goals, seeds)
+				}
+				if wins[0] == seeds || wins[1] == seeds {
+					t.Errorf("wins = %v; one team always wins", wins)
+				}
+			})
+		}
+	}
+}

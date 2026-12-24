@@ -5,6 +5,7 @@ package game
 import (
 	"github.com/hajimehoshi/ebiten/v2"
 
+	"deathrowdemake/internal/ai"
 	"deathrowdemake/internal/sim"
 )
 
@@ -21,9 +22,13 @@ type Game struct {
 	camera   camera
 }
 
-func New() *Game {
+// New starts a match with the human on the home team. The seed drives the AI.
+func New(home, away sim.Team, seed uint64) *Game {
 	ebiten.SetTPS(sim.TicksPerSecond)
-	g := &Game{match: sim.NewMatch()}
+	g := &Game{
+		match:    sim.NewMatch(home, away),
+		controls: controls{brain: ai.New(seed)},
+	}
 	g.camera.lookAt(g.match.Disc.Pos)
 	return g
 }

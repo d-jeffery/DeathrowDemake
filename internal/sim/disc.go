@@ -154,6 +154,9 @@ func (m *Match) stepDisc() {
 			p.stun(deathrowStun)
 			continue
 		}
+		if !p.CanAct() {
+			continue
+		}
 		dist := p.Pos.Sub(from).Len()
 		if at < catchAt || (at == catchAt && dist < catchDist) {
 			catcher, catchAt, catchDist = i, at, dist
@@ -164,20 +167,27 @@ func (m *Match) stepDisc() {
 	}
 
 	if catcher != NoPlayer {
+		m.Players[catcher].Lunge = 0
 		*d = Disc{Pos: carriedPos(&m.Players[catcher]), State: DiscHeld, Holder: catcher, thrower: NoPlayer}
 		return
 	}
 
-	d.Pos = to
+	d.Advance()
+	if scorer != noTeam {
+		m.Score[scorer]++
+		d.loosen(goalKeep)
+	}
+}
+
+// Advance moves a free disc by one tick, ignoring players and hoops. Call it
+// on a copy to predict where the disc is going.
+func (d *Disc) Advance() {
+	d.Pos = d.Pos.Add(d.Vel)
 	if d.State == DiscLoose {
 		d.Vel = d.Vel.Scale(looseDrag)
 		if d.Vel.Len() < restSpeed {
 			d.Vel = Vec{}
 		}
-	}
-	if scorer != noTeam {
-		m.Score[scorer]++
-		d.loosen(goalKeep)
 	}
 	d.bounce()
 }

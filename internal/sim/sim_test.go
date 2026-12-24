@@ -7,6 +7,7 @@ import (
 
 func TestPlayerMovement(t *testing.T) {
 	start := Vec{CourtWidth / 2, CourtHeight / 2}
+	playerSpeed := average.RunSpeed()
 	diagonal := playerSpeed / math.Sqrt2
 	const untilWall = 10 * TicksPerSecond
 
@@ -27,7 +28,7 @@ func TestPlayerMovement(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := NewMatch()
+			m := NewMatch(average, average)
 			m.Players[0].Pos = start
 			for range tt.ticks {
 				m.Step([]Input{{Move: tt.move}})

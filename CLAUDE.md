@@ -6,14 +6,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), a futuristic full-contact disc sport, as a simplified top-down 2D game in Go with [Ebitengine](https://ebitengine.org) v2.
 
-**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots and goals. Only the human-controlled player moves. There is no AI, combat, stealing, manual player switching, match clock, art or audio yet.
+**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals and AI for every player but the human's. There is no health, combat beyond the steal, match clock, menu, art or audio yet.
 
-**Controls:** move with WASD, arrows or left stick; pass with J, Z or the bottom face button; hold and release K, X or the left face button to shoot.
+**Controls:** move with WASD, arrows or left stick. The other two buttons depend on possession:
+
+| Button | With the disc | Without it |
+|---|---|---|
+| J, Z or bottom face button | Pass | Switch to the teammate nearest the disc |
+| K, X or left face button | Hold to charge, release to shoot | Lunge |
 
 ## Commands
 
 ```sh
 go run .                                              # run the game
+go run . -home marines -away blackdragons             # choose teams (keys: see sim.Teams)
 go build -o deathrow.exe .                            # build
 go test ./...                                         # all tests
 go test ./internal/sim -run TestPlayerMovement -v     # one test
@@ -27,15 +33,24 @@ On Windows, Ebitengine builds without cgo. `go test -race` does need cgo and a C
 ## Architecture
 
 - `internal/sim` holds all match state and rules. It must not import Ebitengine, so rules can be tested without a window.
-- `internal/game` is the Ebitengine front end: it reads input, steps the sim and draws. It depends on `sim`, never the reverse.
+- `internal/ai` plays every player without a human. It reads a `sim.Match` and returns `sim.Input` values, so whole matches run headless. It depends only on `sim`.
+- `internal/game` is the Ebitengine front end: it reads input, steps the sim and draws. It depends on `sim` and `ai`, never the reverse.
 
-Rules that span both packages:
+Rules that span packages:
 
 - **Fixed tick.** Each `Game.Update` calls `Match.Step` once, at `sim.TicksPerSecond` (60). Express durations in ticks, never wall-clock time.
-- **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and future AI must all produce that same type; this is what lets local players take over AI-controlled team members. Single-player with AI comes first, then local multiplayer. Online play is not planned.
+- **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and AI all produce that same type; this is what lets local players take over AI-controlled team members. Single-player with AI comes first, then local multiplayer. Online play is not planned.
 - **Court versus screen coordinates.** The sim only knows court coordinates. Only `camera` converts them to screen pixels, rounding to whole pixels.
-- **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` routes human input to one player and moves it to whichever teammate gains the disc. It also holds a stand-in that makes an opposing carrier shoot after a second, because nothing can take the disc from them yet; replace it when adding AI.
-- **`Input.Pass` is a one-tick press, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
+- **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` asks the AI for everyone's input, then replaces the controlled player's. Control jumps to any teammate who gains the disc, so AI players on the human's team never pass or shoot.
+- **`Input.Pass` and `Input.Lunge` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
+- **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
+
+## Teams and AI balance
+
+- `sim.Teams` holds the teams. `Speed` and `Strength` act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
+- The last player in the formation is the goalkeeper (`isKeeper`).
+- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins and goals per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 3 to 4 goals a minute, no pairing being hopeless.
+- Goalkeepers move slowly on purpose: at full speed they cover the whole opening and almost nothing scores.
 
 ## Presentation
 
@@ -66,12 +81,16 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 
 - Only a disc in state `DiscShot` can score, and only by crossing the hoop's opening toward the end wall. Passes and loose discs go under the raised hoop. A goal is worth 1 point to the team attacking that hoop, whoever shot.
 - Passes are aimed automatically at the teammate nearest the facing direction. Shots go exactly along it.
-- Anyone who isn't stunned catches a disc they touch, except a Deathrow shot, which stuns them (teammates included) and flies on.
+- Anyone who isn't stunned or recovering catches a disc they touch, except a Deathrow shot, which stuns them (teammates included) and flies on.
 - Contacts are resolved in order along the disc's path within a tick, so a player in front of the hoop blocks the goal.
+
+## Steal rules
+
+A lunge is a short dash that can't be steered. Touching an opposing carrier knocks the disc loose and stuns them, for longer the stronger the tackling team; missing leaves the lunger unable to act for half a second. Lunges ignore everyone without the disc. The tackler can't pick the disc up at once, and every victim must stay stunned longer than that delay (`recatchDelay`).
 
 ## Source game
 
-Rules to adapt, from the Wikipedia article. Only the disc rules above are implemented:
+Rules to adapt, from the Wikipedia article. Only the disc and steal rules above are implemented:
 
 - Two teams of four play four rounds. Play continues without a pause after a goal. Most points wins, or knock out the entire opposing team.
 - Substitutions happen only between rounds.

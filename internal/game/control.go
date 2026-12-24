@@ -6,43 +6,60 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
+	"deathrowdemake/internal/ai"
 	"deathrowdemake/internal/sim"
 )
 
 const (
 	humanTeam     = 0
 	stickDeadZone = 0.2
-	// standInHold is how long an opponent keeps the disc before shooting.
-	standInHold = 1 * sim.TicksPerSecond
 )
 
 // controls decides which player the human drives and builds each tick's
-// inputs.
+// inputs. The AI plays everyone else.
 type controls struct {
+	brain *ai.Brain
 	// player is the index of the human-controlled player.
 	player int
 	inputs []sim.Input
-	// opponentHeld counts the ticks an opponent has had the disc.
-	opponentHeld int
+	// shootHeld is whether shoot was held on the previous tick.
+	shootHeld bool
 }
 
-// next returns one input per player for the coming tick.
+// next returns one input per player for the coming tick. Without the disc, the
+// human's pass button switches player and the shoot button lunges.
 func (c *controls) next(m *sim.Match, human sim.Input) []sim.Input {
+	if m.Disc.Holder != c.player {
+		if human.Pass {
+			c.player = switchTarget(m, c.player)
+			human.Pass = false
+		}
+		human.Lunge = human.Shoot && !c.shootHeld
+	}
+	c.shootHeld = human.Shoot
+
 	if len(c.inputs) != len(m.Players) {
 		c.inputs = make([]sim.Input, len(m.Players))
 	}
-	clear(c.inputs)
+	c.brain.Inputs(m, c.player, c.inputs)
 	c.inputs[c.player] = human
-
-	// Stand-in until there is AI: an opponent with the disc taps shoot after a
-	// moment. Otherwise they would keep it forever.
-	if h := m.Disc.Holder; h != sim.NoPlayer && m.Players[h].Team != humanTeam {
-		c.opponentHeld++
-		c.inputs[h].Shoot = c.opponentHeld == standInHold
-	} else {
-		c.opponentHeld = 0
-	}
 	return c.inputs
+}
+
+// switchTarget picks the teammate nearest the disc, other than current. It
+// returns current if no teammate can act.
+func switchTarget(m *sim.Match, current int) int {
+	best, bestDist := current, math.Inf(1)
+	for i := range m.Players {
+		p := &m.Players[i]
+		if i == current || p.Team != humanTeam || !p.CanAct() {
+			continue
+		}
+		if d := p.Pos.Sub(m.Disc.Pos).Len(); d < bestDist {
+			best, bestDist = i, d
+		}
+	}
+	return best
 }
 
 // update moves control to a teammate who has gained the disc.
@@ -53,6 +70,7 @@ func (c *controls) update(m *sim.Match) {
 }
 
 // readInput merges the keyboard and the first gamepad with a standard layout.
+// controls.next works out what the buttons mean.
 func readInput() sim.Input {
 	var in sim.Input
 	if anyPressed(ebiten.KeyA, ebiten.KeyArrowLeft) {
