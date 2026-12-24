@@ -1,0 +1,7 @@
+# Build output
+*.exe
+
+# Go test binaries and profiles
+*.test
+*.out
+*.prof
