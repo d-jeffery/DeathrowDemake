@@ -9,3 +9,7 @@
 # Web build output
 /web/*.wasm
 /web/wasm_exec.js
+
+# Test coverage
+/cover.out
+/rules.out
