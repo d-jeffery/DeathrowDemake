@@ -98,6 +98,38 @@ func TestKeeperStaysHome(t *testing.T) {
 	})
 }
 
+// TestKeeperStopsRunToHoop has a carrier run straight at the hoop, which once
+// took them past the goalkeeper nearly every time.
+func TestKeeperStopsRunToHoop(t *testing.T) {
+	const runs = 100
+	stopped := 0
+	for seed := range uint64(runs) {
+		m := newMatch()
+		bench(m, 1, 2, 3, 4, 5, 6)
+		hoop := targetHoop(m, 0)
+		m.Players[0].Pos = hoop.Add(sim.Vec{X: -120, Y: float64(seed%5)*30 - 60})
+		give(m, 0)
+		b := New(seed)
+		in := make([]sim.Input, len(m.Players))
+		for range 3 * sim.TicksPerSecond {
+			b.Inputs(m, 0, in)
+			in[0] = sim.Input{Move: unit(hoop.Sub(m.Players[0].Pos))}
+			m.Step(in)
+			if m.Disc.Holder != 0 {
+				stopped++
+				break
+			}
+			if dist(m.Players[0].Pos, hoop) < 12 {
+				break
+			}
+		}
+	}
+	t.Logf("stopped %d of %d runs", stopped, runs)
+	if stopped < runs/2 {
+		t.Errorf("the goalkeeper stopped %d of %d runs to the hoop, want at least half", stopped, runs)
+	}
+}
+
 func TestCarrierScoresWhenUnopposed(t *testing.T) {
 	m := newMatch()
 	bench(m, 1, 2, 3, 4, 5, 6, 7)
