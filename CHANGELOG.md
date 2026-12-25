@@ -6,6 +6,10 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+Choose your teams, and face better goalkeepers.
+
 ### Added
 
 - A menu to choose both teams and compare their strengths, also in the browser
@@ -55,5 +59,6 @@ The first release.
 - Keyboard and gamepad, including the D-pad
 - Windows and browser versions
 
-[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/d-jeffery/DeathrowDemake/releases/tag/v0.1.0
