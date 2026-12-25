@@ -21,6 +21,7 @@ type Game struct {
 	controls controls
 	camera   camera
 	flashes  [2 * sim.TeamSize]flash
+	blast    blast
 	// seed is the AI seed of the current match.
 	seed uint64
 }
@@ -32,6 +33,14 @@ type flash struct {
 }
 
 const flashTicks = 5
+
+// blast is the explosion where a Deathrow last hit a player.
+type blast struct {
+	impacts int // impacts seen so far
+	ticks   int // ticks left
+}
+
+const blastTicks = 20
 
 // New starts a match with the human on the home team. The seed drives the AI.
 func New(home, away sim.Team, seed uint64) *Game {
@@ -73,6 +82,10 @@ func (g *Game) step(human sim.Input) {
 	g.match.Step(g.controls.next(g.match, human))
 	g.controls.update(g.match)
 	g.camera.follow(g.match.Disc.Pos)
+	g.blast.ticks = max(0, g.blast.ticks-1)
+	if n := g.match.Impacts; n != g.blast.impacts {
+		g.blast = blast{impacts: n, ticks: blastTicks}
+	}
 	for i := range g.match.Players {
 		f := &g.flashes[i]
 		f.ticks = max(0, f.ticks-1)

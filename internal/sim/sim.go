@@ -111,6 +111,10 @@ type Match struct {
 	// Players holds team 0, then team 1.
 	Players []Player
 	Disc    Disc
+	// Impacts counts the Deathrows that have hit a player. ImpactPos is where
+	// the last one did.
+	Impacts   int
+	ImpactPos Vec
 	// Teams is indexed by Player.Team.
 	Teams [2]Team
 	// Hoops holds the left hoop, then the right hoop.

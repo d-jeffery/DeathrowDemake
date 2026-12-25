@@ -2,6 +2,7 @@ package ai
 
 import (
 	"fmt"
+	"math"
 	"sync"
 	"testing"
 
@@ -321,5 +322,35 @@ func TestMatches(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestPunchedCarrierStillAims(t *testing.T) {
+	m := newMatch()
+	bench(m, 1, 2, 3, 4, 5, 6, 7)
+	p := &m.Players[0]
+	p.Pos = sim.Vec{X: 430, Y: 120}
+	give(m, 0)
+	b := New(1)
+	in := make([]sim.Input, len(m.Players))
+	punched := false
+	for range 10 * sim.TicksPerSecond {
+		b.Inputs(m, sim.NoPlayer, in)
+		m.Step(in)
+		if !punched && p.Charge == 10 {
+			// What a punch leaves behind, facing away from the hoop.
+			punched = true
+			p.Stun, p.Facing = 8, sim.Vec{X: -1}
+		}
+		if m.Disc.State == sim.DiscShot {
+			break
+		}
+	}
+	hoop, d := targetHoop(m, 0), m.Disc
+	if !punched || d.State != sim.DiscShot || d.Vel.X <= 0 {
+		t.Fatalf("punched %v, disc = %+v; want a shot forward", punched, d)
+	}
+	if y := d.Pos.Y + d.Vel.Y*(hoop.X-d.Pos.X)/d.Vel.X; math.Abs(y-hoop.Y) > sim.HoopRadius {
+		t.Errorf("the shot passes the hoop at %v, want near %v", y, hoop.Y)
 	}
 }

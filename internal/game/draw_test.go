@@ -56,3 +56,14 @@ func TestResultText(t *testing.T) {
 		t.Errorf("got %q for a knockout", got)
 	}
 }
+
+func TestPulseRadius(t *testing.T) {
+	if r := pulseRadius(-1); r != 0 {
+		t.Errorf("radius %v before full charge", r)
+	}
+	const period = sim.TicksPerSecond / 4
+	first, last := pulseRadius(0), pulseRadius(period-1)
+	if first <= sim.DiscRadius || last != 2*sim.DiscRadius || pulseRadius(period) != first {
+		t.Errorf("radius goes from %v to %v, then %v", first, last, pulseRadius(period))
+	}
+}

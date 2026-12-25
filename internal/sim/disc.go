@@ -29,20 +29,13 @@ const (
 // Fractions of its speed that the disc keeps.
 const (
 	looseDrag  = 0.97 // per tick, while loose
-	bounceKeep = 0.5  // after hitting a wall
-	blockKeep  = 0.25 // after a blocked Deathrow
+	bounceKeep = 0.5  // after hitting a wall, or a player as a Deathrow
 )
 
 const (
 	reach = PlayerRadius + DiscRadius
 	// hardShotReach is the reach for the hardest shot short of a Deathrow.
 	hardShotReach = 5.0
-	// blockRange is how close to their own hoop a player must be to stop a
-	// Deathrow.
-	blockRange = 45.0
-	// blockReach is how squarely they must be hit to do so. A Deathrow that
-	// only grazes them flies on.
-	blockReach = 3.0
 	// ejectTicks is how long the disc is out of everyone's reach after a goal.
 	ejectTicks = 60
 )
@@ -64,7 +57,8 @@ type Disc struct {
 	State DiscState
 	// Holder is the index of the carrying player, or NoPlayer.
 	Holder int
-	// Deathrow marks a fully charged shot, which stuns whoever it hits.
+	// Deathrow marks a fully charged shot, which stuns and bounces off the
+	// first player it hits.
 	Deathrow bool
 	// Eject is how many more ticks nobody can touch the disc after a goal.
 	Eject int
@@ -152,25 +146,18 @@ func (m *Match) stepDisc() {
 	from := d.Pos
 	to := from.Add(d.Vel)
 	goalAt, scorer := m.goalCrossing(from, to)
-	if d.Deathrow && m.block(from, to, goalAt) {
+	if d.Deathrow && m.impact(from, to, goalAt) {
 		return
 	}
 
 	catcher, catchAt, catchDist := NoPlayer, math.Inf(1), 0.0
 	for i := range m.Players {
 		p := &m.Players[i]
-		if d.Eject > 0 || p.Out || p.Stun > 0 || (i == d.thrower && d.recatch > 0) {
+		if d.Eject > 0 || !p.CanAct() || (i == d.thrower && d.recatch > 0) {
 			continue
 		}
 		at, ok := firstTouch(from, to, p.Pos, d.catchReach())
 		if !ok || at > goalAt {
-			continue
-		}
-		if d.Deathrow {
-			p.stun(deathrowStun)
-			continue
-		}
-		if !p.CanAct() {
 			continue
 		}
 		dist := p.Pos.Sub(from).Len()
@@ -200,42 +187,47 @@ func (m *Match) stepDisc() {
 // have one at the start of every round, so it alternates.
 func (m *Match) tieWinner() int { return (m.Round - 1) % 2 }
 
-// block looks for the first player who stops a Deathrow in front of their own
-// hoop. If there is one, it stuns everyone the disc reaches up to that point
-// and lets the disc rebound.
-func (m *Match) block(from, to Vec, goalAt float64) bool {
+// impact ends a Deathrow at the first player on its path. It knocks them down
+// and bounces off as a loose disc. Players touched at the same instant all go
+// down, so their order does not matter.
+func (m *Match) impact(from, to Vec, goalAt float64) bool {
 	d := &m.Disc
-	touch := func(i int) float64 {
+	first := math.Inf(1)
+	var struck []int
+	for i := range m.Players {
 		p := &m.Players[i]
 		if p.Out || p.Stun > 0 || (i == d.thrower && d.recatch > 0) {
-			return math.Inf(1)
+			continue
 		}
-		if at, ok := firstTouch(from, to, p.Pos, reach); ok && at <= goalAt {
-			return at
+		at, ok := firstTouch(from, to, p.Pos, reach)
+		if !ok || at > goalAt || at > first {
+			continue
 		}
-		return math.Inf(1)
+		if at < first {
+			first, struck = at, struck[:0]
+		}
+		struck = append(struck, i)
 	}
-	blockAt := math.Inf(1)
-	for i := range m.Players {
-		p := &m.Players[i]
-		// Judge how squarely they are hit by the disc's whole line. It may
-		// take another tick to get that close, and by then they are stunned.
-		rel := p.Pos.Sub(from)
-		offLine := math.Abs(rel.X*d.Vel.Y-rel.Y*d.Vel.X) / d.Vel.Len()
-		if offLine <= blockReach && p.Pos.Sub(m.Hoops[p.Team]).Len() <= blockRange {
-			blockAt = min(blockAt, touch(i))
-		}
-	}
-	if math.IsInf(blockAt, 1) {
+	if len(struck) == 0 {
 		return false
 	}
-	for i := range m.Players {
-		if touch(i) <= blockAt {
-			m.Players[i].stun(deathrowStun)
+
+	d.Pos = from.lerp(to, first)
+	var normal Vec
+	for _, i := range struck {
+		p := &m.Players[i]
+		normal = normal.Add(d.Pos.Sub(p.Pos))
+		p.stun(deathrowStun)
+	}
+	if l := normal.Len(); l > 0 {
+		normal = normal.Scale(1 / l)
+		if into := d.Vel.dot(normal); into < 0 {
+			d.Vel = d.Vel.Sub(normal.Scale(2 * into))
 		}
 	}
-	d.Pos = from.lerp(to, blockAt)
-	d.loosen(-blockKeep)
+	d.loosen(bounceKeep)
+	m.Impacts++
+	m.ImpactPos = d.Pos
 	return true
 }
 
@@ -255,7 +247,7 @@ func (m *Match) eject(hoop Vec) {
 
 // catchReach is how close a player must be to touch the disc.
 func (d *Disc) catchReach() float64 {
-	if d.State != DiscShot || d.Deathrow {
+	if d.State != DiscShot {
 		return reach
 	}
 	return shotReach(d.Vel.Len())
@@ -267,9 +259,14 @@ func shotReach(speed float64) float64 {
 	return reach - (reach-hardShotReach)*power
 }
 
-// ShotReach is how close a player must be to catch a shot charged for the
-// given ticks.
-func ShotReach(charge int) float64 { return shotReach(shotSpeed(charge)) }
+// ShotReach is how close a player must be to stop a shot charged for the given
+// ticks.
+func ShotReach(charge int) float64 {
+	if charge >= FullCharge {
+		return reach
+	}
+	return shotReach(shotSpeed(charge))
+}
 
 func shotSpeed(charge int) float64 {
 	power := min(float64(charge)/FullCharge, 1)

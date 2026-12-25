@@ -11,9 +11,10 @@ import (
 
 // Tuning shared by all teams. Distances are in court units, times in ticks.
 const (
-	aimError       = 0.035 // largest error of a shot, in radians
-	carrierDelay   = 12    // time between a carrier's decisions
-	effortTime     = 90    // time between rolls for helping or drifting
+	aimError       = 0.02 // largest error of a shot, in radians
+	carrierDelay   = 12   // time between a carrier's decisions
+	hurriedDelay   = 3    // the same after being hit
+	effortTime     = 90   // time between rolls for helping or drifting
 	shotRange      = 200
 	pressured      = 36   // an opponent this close makes the carrier look for a pass
 	unpressured    = 60   // with nobody this close there is time to charge
@@ -104,8 +105,12 @@ func (b *Brain) Inputs(m *sim.Match, human int, in []sim.Input) {
 	for i := range m.Players {
 		in[i] = sim.Input{}
 		b.feel(m, i)
-		if i == human || !m.Players[i].CanAct() {
-			b.minds[i] = mind{}
+		p := &m.Players[i]
+		if i == human || !p.CanAct() {
+			// A carrier punched while charging goes on with the same shot.
+			if i == human || m.Disc.Holder != i || p.Charge == 0 {
+				b.minds[i] = mind{}
+			}
 			continue
 		}
 		in[i] = b.play(m, human, i)
@@ -174,6 +179,10 @@ func (b *Brain) play(m *sim.Match, human, i int) sim.Input {
 	case md.role < roleCarry:
 		// Just gained the disc: take a moment to look around.
 		md.role, md.wait, md.spotTicks = roleCarry, carrierDelay, 0
+		if g := &b.grudges[i]; g.ticks > 0 && g.provoked {
+			// Punched while carrying: get rid of the disc before the next one.
+			md.wait = hurriedDelay
+		}
 	case md.role == roleCarry && md.wait <= 0:
 		md.wait = carrierDelay
 		b.decideCarrier(m, human, i)
@@ -385,7 +394,7 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 		middle := unit(sim.Vec{X: sim.CourtWidth / 2, Y: sim.CourtHeight / 2}.Sub(p.Pos))
 		return sim.Input{Move: unit(away.Add(middle.Scale(0.5)))}
 	case roleDrift:
-		return sim.Input{Move: toward(m, i, md.target).Scale(0.5)}
+		return sim.Input{Move: toward(m, i, md.target).Scale(0.3)}
 	case roleMove:
 		return sim.Input{Move: toward(m, i, md.target)}
 	}
@@ -465,8 +474,8 @@ func (b *Brain) considerShot(m *sim.Match, i int, pressure float64, mustAct bool
 
 	gamble := false
 	switch {
-	case pressure > unpressured && b.chance(deathrowChance):
-		// Few can stop a Deathrow, so the line need not be clear.
+	case pressure > unpressured && bestClear > sim.ShotReach(sim.FullCharge) && b.chance(deathrowChance):
+		// Anyone in the way would stop a Deathrow.
 		md.charge = sim.FullCharge + 3
 	case clear:
 		md.charge = charge

@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -22,6 +23,8 @@ var (
 	facingColor  = color.RGBA{0xf8, 0xf8, 0xf8, 0xff}
 	discColor    = color.RGBA{0xe8, 0xe8, 0xe0, 0xff}
 	chargedColor = color.RGBA{0x20, 0xf8, 0x38, 0xff}
+
+	sparkColors = [2]color.RGBA{chargedColor, facingColor}
 
 	teamColors = [2]color.RGBA{{0xd8, 0x40, 0x48, 0xff}, {0x48, 0x80, 0xe8, 0xff}}
 	dimColors  = [2]color.RGBA{{0x70, 0x30, 0x40, 0xff}, {0x30, 0x48, 0x80, 0xff}}
@@ -45,6 +48,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	}
 	g.drawPlayer(screen, g.controls.player) // on top of the others
 	g.drawMarker(screen)
+	g.drawBlast(screen)
 	g.drawDisc(screen)
 
 	g.drawText(screen)
@@ -204,19 +208,57 @@ func (g *Game) drawMarker(screen *ebiten.Image) {
 	vector.StrokeCircle(screen, x, y, sim.PlayerRadius+2, 1, markerColor, false)
 }
 
+// drawBlast shows a Deathrow's impact: a flash, a growing ring and sparks.
+func (g *Game) drawBlast(screen *ebiten.Image) {
+	if g.blast.ticks == 0 {
+		return
+	}
+	age := blastTicks - g.blast.ticks
+	left := float32(g.blast.ticks) / blastTicks
+	x, y := g.camera.toScreen(g.match.ImpactPos)
+
+	vector.StrokeCircle(screen, x, y, float32(8+2*age), 1+3*left, chargedColor, false)
+	const sparks = 12
+	for i := range sparks {
+		// Every other spark is slower, so that they spread out.
+		angle := 2 * math.Pi * (float64(i) + 0.5) / sparks
+		out := float64(age) * (1.6 + 1.4*float64(i%2))
+		sx, sy := g.camera.toScreen(g.match.ImpactPos.Add(sim.Vec{X: math.Cos(angle), Y: math.Sin(angle)}.Scale(6 + out)))
+		size := 1 + float32(math.Round(float64(3*left)))
+		vector.FillRect(screen, sx-size/2, sy-size/2, size, size, sparkColors[i%2], false)
+	}
+	if age < 6 {
+		vector.FillCircle(screen, x, y, float32(16-2*age), facingColor, false)
+	}
+}
+
 func (g *Game) drawDisc(screen *ebiten.Image) {
 	d := &g.match.Disc
 	if d.Eject/4%2 == 1 {
 		return // blink while nobody can touch it
 	}
-	charge := 0.0
+	charge, full := 0.0, -1 // full counts the ticks at full charge
 	if d.Deathrow {
-		charge = 1
+		charge, full = 1, sim.RoundTicks-g.match.Clock
 	} else if d.Holder != sim.NoPlayer {
-		charge = min(float64(g.match.Players[d.Holder].Charge)/sim.FullCharge, 1)
+		held := g.match.Players[d.Holder].Charge
+		charge, full = min(float64(held)/sim.FullCharge, 1), held-sim.FullCharge
 	}
 	x, y := g.camera.toScreen(d.Pos)
+	if r := pulseRadius(full); r > 0 {
+		vector.StrokeCircle(screen, x, y, r, 1, chargedColor, false)
+	}
 	vector.FillCircle(screen, x, y, sim.DiscRadius, mix(discColor, chargedColor, charge), false)
+}
+
+// pulseRadius is the size of the ring around a fully charged disc after the
+// given ticks at full charge, or 0 without one.
+func pulseRadius(ticks int) float32 {
+	const period = sim.TicksPerSecond / 4
+	if ticks < 0 {
+		return 0
+	}
+	return sim.DiscRadius * (1 + float32(ticks%period+1)/period)
 }
 
 func mix(a, b color.RGBA, t float64) color.RGBA {

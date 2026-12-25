@@ -124,13 +124,36 @@ func TestKickShovesAndGuards(t *testing.T) {
 	}
 }
 
-func TestHitCarrierDropsDisc(t *testing.T) {
-	m := ring(attacker(), rival(20))
-	m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
-	m.Players[1].Charge = 30
-	press(m, moves[Punch].windUp)
-	if m.Disc.State == DiscHeld && m.Disc.Holder == 1 || m.Players[1].Charge != 0 {
-		t.Errorf("disc = %+v, charge = %d; want dropped, no charge", m.Disc, m.Players[1].Charge)
+func TestOnlyKicksAndKnockoutsDropTheDisc(t *testing.T) {
+	tests := []struct {
+		name   string
+		move   Move
+		health int
+		drops  bool
+	}{
+		{"punch", Punch, MaxHealth, false},
+		{"kick", Kick, MaxHealth, true},
+		{"knockout punch", Punch, 1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := ring(attacker(), rival(20))
+			if tt.move == Kick {
+				m.Players[0].combo, m.Players[0].comboPause = 2, comboPause
+			}
+			v := &m.Players[1]
+			v.Charge, v.Health = 30, tt.health
+			m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(v)}
+			for range moves[tt.move].windUp {
+				m.Step([]Input{{Attack: true}, {Shoot: true}})
+			}
+			if v.Hits != 1 || (v.Charge == 0) != tt.drops {
+				t.Fatalf("hits %d, charge %d; want one hit, and the charge lost only with the disc", v.Hits, v.Charge)
+			}
+			if dropped := m.Disc.Holder != 1; dropped != tt.drops {
+				t.Errorf("dropped = %v, want %v", dropped, tt.drops)
+			}
+		})
 	}
 }
 
@@ -171,15 +194,15 @@ func TestStrengthScalesDamage(t *testing.T) {
 		press(m, moves[Punch].windUp)
 		return MaxHealth - m.Players[1].Health
 	}
-	if weak, normal, strong := damage(1), damage(5), damage(10); weak != 3 || normal != 4 || strong != 6 {
-		t.Errorf("damage = %d, %d, %d; want 3, 4, 6", weak, normal, strong)
+	if weak, normal, strong := damage(1), damage(5), damage(10); weak != 1 || normal != 2 || strong != 3 {
+		t.Errorf("damage = %d, %d, %d; want 1, 2, 3", weak, normal, strong)
 	}
 }
 
 func TestKnockout(t *testing.T) {
 	m := ring(attacker(), rival(20), Player{Team: 1, Pos: Vec{100, 300}, Facing: left})
 	v := &m.Players[1]
-	v.Health = 3
+	v.Health = 2
 	m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(v)}
 	press(m, moves[Punch].windUp)
 	if !v.Out || v.Health != 0 || v.CanAct() {
@@ -265,6 +288,35 @@ func TestPushingIgnoresOrder(t *testing.T) {
 	for i := range crowd {
 		if ends[0][i].Sub(ends[1][i]).Len() > 1e-6 {
 			t.Errorf("player %d ended at %v or %v, depending on the order", i, ends[0][i], ends[1][i])
+		}
+	}
+}
+
+func TestPunchPausesCharge(t *testing.T) {
+	for _, hold := range []bool{true, false} {
+		m := ring(attacker(), rival(20))
+		v := &m.Players[1]
+		m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(v)}
+		for v.Hits == 0 {
+			m.Step([]Input{{Attack: true}, {Shoot: true}})
+		}
+		charge := v.Charge
+		if charge == 0 {
+			t.Fatal("the punch ended the charge")
+		}
+		m.Players[0].Pos = Vec{100, 300} // no more punches
+		for v.Stun > 0 {
+			m.Step([]Input{{}, {Shoot: hold}})
+			if v.Charge != charge || m.Disc.Holder != 1 {
+				t.Fatalf("charge %d, holder %d; want both unchanged during the stun", v.Charge, m.Disc.Holder)
+			}
+		}
+		m.Step([]Input{{}, {Shoot: hold}})
+		if hold && v.Charge != charge+1 {
+			t.Errorf("charge %d after the stun, want it to go on from %d", v.Charge, charge)
+		}
+		if !hold && m.Disc.State != DiscShot {
+			t.Errorf("disc = %+v, want the shot fired after the stun", m.Disc)
 		}
 	}
 }

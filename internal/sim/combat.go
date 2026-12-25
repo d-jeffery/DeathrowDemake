@@ -46,11 +46,13 @@ type moveStats struct {
 	shove float64
 	// guard protects the victim from further moves until after the stun.
 	guard bool
+	// drops makes a carrier lose the disc.
+	drops bool
 }
 
 var moves = map[Move]moveStats{
-	Punch: {damage: 4, reach: 22, windUp: 4, total: 16, stun: 8},
-	Kick:  {damage: 9, reach: 28, windUp: 10, total: 32, stun: 35, shove: 4, guard: true},
+	Punch: {damage: 2, reach: 22, windUp: 4, total: 16, stun: 8},
+	Kick:  {damage: 7, reach: 28, windUp: 10, total: 32, stun: 35, shove: 4, guard: true, drops: true},
 }
 
 // hit is a move that landed this tick.
@@ -147,18 +149,23 @@ func (m *Match) land(h hit) {
 	if d := victim.Pos.Sub(attacker.Pos); d.Len() > 0 {
 		away = d.Scale(1 / d.Len())
 	}
-	if m.Disc.Holder == h.victim {
+	damage := int(math.Round(stats.damage * team.damageScale()))
+	if m.Disc.Holder == h.victim && (stats.drops || damage >= victim.Health) {
 		m.release(h.victim, DiscLoose, away.Scale(team.knockSpeed()))
 	}
 
 	victim.Hits++
 	victim.HitBy = h.attacker
+	charge := victim.Charge
 	victim.stun(max(victim.Stun, stats.stun))
+	if m.Disc.Holder == h.victim {
+		victim.Charge = charge // it goes on after the stun
+	}
 	victim.slide = away.Scale(stats.shove)
 	if stats.guard {
 		victim.guard = victim.Stun + guardTicks
 	}
-	victim.Health -= int(math.Round(stats.damage * team.damageScale()))
+	victim.Health -= damage
 	if victim.Health <= 0 {
 		m.knockOut(h.victim)
 	}

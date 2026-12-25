@@ -186,23 +186,75 @@ func TestOrdinaryShotIsCaught(t *testing.T) {
 	}
 }
 
-func TestDeathrowStunsEveryoneItHitsAndScores(t *testing.T) {
+func TestDeathrowEndsAtFirstPlayer(t *testing.T) {
+	for team := range 2 {
+		// Varying the start changes where the disc is when a tick ends.
+		for from := 400.0; from < 410; from++ {
+			m := setup(
+				Player{Pos: Vec{from, 180}, Facing: right},
+				Player{Team: team, Pos: Vec{480, 180}, Facing: left},
+				Player{Team: 1, Pos: Vec{540, 180}, Facing: left},
+			)
+			shoot(m, FullCharge)
+			for range 20 {
+				m.Step(nil)
+				if m.Impacts > 0 {
+					break
+				}
+			}
+			d := m.Disc
+			if m.Impacts != 1 || m.Players[1].Stun != deathrowStun || m.ImpactPos != d.Pos {
+				t.Fatalf("impacts %d at %v, stun %d", m.Impacts, m.ImpactPos, m.Players[1].Stun)
+			}
+			if d.State != DiscLoose || d.Deathrow || d.Vel.Sub(Vec{-maxShotSpeed * bounceKeep, 0}).Len() > 1e-6 {
+				t.Errorf("disc = %+v, want loose, coming straight back at half speed", d)
+			}
+			steps(m, 40, Input{})
+			if m.Impacts != 1 || m.Players[2].Stun != 0 || m.Score != [2]int{} {
+				t.Error("the disc did more after its first hit")
+			}
+		}
+	}
+}
+
+func TestGlancingDeathrowIsDeflected(t *testing.T) {
 	m := setup(
 		Player{Pos: Vec{400, 180}, Facing: right},
-		Player{Team: 0, Pos: Vec{460, 180}, Facing: left},
-		Player{Team: 1, Pos: Vec{520, 180}, Facing: left},
-		Player{Team: 1, Pos: Vec{520, 100}, Facing: left},
+		Player{Team: 1, Pos: Vec{480, 190}, Facing: left},
+	)
+	shoot(m, FullCharge)
+	steps(m, 15, Input{})
+	if v := m.Disc.Vel; m.Players[1].Stun == 0 || v.X <= 0 || v.Y >= 0 {
+		t.Errorf("stun %d, velocity %v; want the disc to carry on, turned away", m.Players[1].Stun, v)
+	}
+}
+
+func TestDeathrowPassesOverStunnedPlayers(t *testing.T) {
+	mid := CourtHeight / 2
+	m := setup(
+		Player{Pos: Vec{420, mid}, Facing: right},
+		Player{Team: 1, Pos: Vec{CourtWidth - HoopInset - 30, mid}, Facing: left, Stun: 200},
 	)
 	shoot(m, FullCharge)
 	steps(m, 40, Input{})
-	if m.Players[1].Stun == 0 || m.Players[2].Stun == 0 {
-		t.Error("a player in the path was not stunned")
+	if m.Impacts != 0 || m.Score != [2]int{1, 0} {
+		t.Errorf("impacts %d, score %v; want a goal over the player on the floor", m.Impacts, m.Score)
 	}
-	if m.Players[0].Stun != 0 || m.Players[3].Stun != 0 {
-		t.Error("a player outside the path was stunned")
+}
+
+func TestDeathrowHitsTwoAtOnce(t *testing.T) {
+	m := setup(
+		Player{Pos: Vec{400, 180}, Facing: right},
+		Player{Team: 1, Pos: Vec{480, 172}, Facing: left},
+		Player{Team: 1, Pos: Vec{480, 188}, Facing: left},
+	)
+	shoot(m, FullCharge)
+	steps(m, 15, Input{})
+	if m.Players[1].Stun == 0 || m.Players[1].Stun != m.Players[2].Stun || m.Impacts != 1 {
+		t.Errorf("stuns %d and %d, impacts %d; want both down from one impact", m.Players[1].Stun, m.Players[2].Stun, m.Impacts)
 	}
-	if m.Score != [2]int{1, 0} {
-		t.Errorf("score = %v, want 1-0", m.Score)
+	if v := m.Disc.Vel; v.X >= 0 || math.Abs(v.Y) > 1e-6 {
+		t.Errorf("velocity %v, want straight back", v)
 	}
 }
 
@@ -260,58 +312,6 @@ func TestWallBounce(t *testing.T) {
 	d := m.Disc
 	if d.State != DiscLoose || d.Vel != (Vec{1.5, 2}) || d.Pos.Y != DiscRadius {
 		t.Errorf("disc = %+v, want loose, reflected at half speed", d)
-	}
-}
-
-func TestDeathrowIsBlockedInFrontOfOwnHoop(t *testing.T) {
-	mid := CourtHeight / 2
-	tests := []struct {
-		name    string
-		team    int
-		x       float64
-		blocked bool
-	}{
-		{"defender near own hoop", 1, CourtWidth - HoopInset - 30, true},
-		{"defender further out", 1, CourtWidth - HoopInset - blockRange - 20, false},
-		{"shooter's teammate", 0, CourtWidth - HoopInset - 30, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := setup(
-				Player{Pos: Vec{420, mid}, Facing: right},
-				Player{Team: tt.team, Pos: Vec{tt.x, mid}, Facing: left},
-			)
-			shoot(m, FullCharge)
-			steps(m, 40, Input{})
-			if m.Players[1].Stun == 0 {
-				t.Error("the player hit was not knocked down")
-			}
-			if blocked := m.Score == [2]int{}; blocked != tt.blocked {
-				t.Errorf("score = %v, want blocked %v", m.Score, tt.blocked)
-			}
-			if tt.blocked && (m.Disc.State != DiscLoose || m.Disc.Deathrow || m.Disc.Pos.X >= tt.x) {
-				t.Errorf("disc = %+v, want a loose rebound", m.Disc)
-			}
-		})
-	}
-}
-
-// TestSquareBlockAlwaysWorks varies where the disc is when a tick ends, which
-// must not decide whether a goalkeeper stops it.
-func TestSquareBlockAlwaysWorks(t *testing.T) {
-	mid := CourtHeight / 2
-	for from := 400.0; from < 420; from++ {
-		for _, off := range []float64{0, blockReach - 0.5, blockReach + 0.5} {
-			m := setup(
-				Player{Pos: Vec{from, mid}, Facing: right},
-				Player{Team: 1, Pos: Vec{CourtWidth - HoopInset - 30, mid + off}, Facing: left},
-			)
-			shoot(m, FullCharge)
-			steps(m, 40, Input{})
-			if blocked := m.Score == [2]int{}; blocked != (off <= blockReach) {
-				t.Errorf("from %v, %v off the line: blocked = %v", from, off, blocked)
-			}
-		}
 	}
 }
 
@@ -401,5 +401,18 @@ func TestDeadHeatsAlternate(t *testing.T) {
 		if h := m.Disc.Holder; h == NoPlayer || m.Players[h].Team != (round-1)%2 {
 			t.Errorf("round %d: player %d won the race", round, h)
 		}
+	}
+}
+
+func TestDeathrowKnocksDownGoalkeeper(t *testing.T) {
+	mid := CourtHeight / 2
+	m := setup(
+		Player{Pos: Vec{420, mid}, Facing: right},
+		Player{Team: 1, Pos: Vec{CourtWidth - HoopInset - 26, mid}, Facing: left},
+	)
+	shoot(m, FullCharge)
+	steps(m, 30, Input{})
+	if m.Impacts != 1 || m.Players[1].Stun == 0 || m.Disc.Holder != NoPlayer || m.Score != [2]int{} {
+		t.Errorf("impacts %d, stun %d, holder %d, score %v; want the goalkeeper down and no goal", m.Impacts, m.Players[1].Stun, m.Disc.Holder, m.Score)
 	}
 }

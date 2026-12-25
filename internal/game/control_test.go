@@ -139,3 +139,18 @@ func TestLosingDiscWhileChargingDoesNotAttack(t *testing.T) {
 		t.Error("still holding shoot from the charge started an attack")
 	}
 }
+
+func TestImpactStartsOneBlast(t *testing.T) {
+	g := newGame()
+	g.match.Impacts++
+	for tick := range blastTicks {
+		g.step(sim.Input{})
+		if want := blastTicks - tick; g.blast.ticks != want {
+			t.Fatalf("tick %d: %d ticks left, want %d", tick, g.blast.ticks, want)
+		}
+	}
+	g.step(sim.Input{})
+	if g.blast.ticks != 0 {
+		t.Error("the blast did not end")
+	}
+}
