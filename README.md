@@ -1,5 +1,8 @@
 # Deathrow Demake
 
+[![Build status](https://img.shields.io/github/actions/workflow/status/d-jeffery/DeathrowDemake/build.yml?branch=main&label=build)](https://github.com/d-jeffery/DeathrowDemake/actions/workflows/build.yml?query=branch%3Amain)
+[![Test coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fdaniel-jeffery.me%2FDeathrowDemake%2Fcoverage.json)](https://github.com/d-jeffery/DeathrowDemake/actions/workflows/build.yml?query=branch%3Amain)
+
 A retro, top-down 2D take on [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), the 2002 Xbox game about a violent, futuristic disc sport. Written in Go with [Ebitengine](https://ebitengine.org).
 
 **[Play it in your browser](https://daniel-jeffery.me/DeathrowDemake/)** with a keyboard or gamepad.

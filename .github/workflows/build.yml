@@ -32,32 +32,21 @@ jobs:
         run: go test -coverpkg=./... -coverprofile=cover.out ./...
       - name: Check coverage
         shell: bash
-        env:
-          # For the rules and AI only: drawing and input need a window.
-          MINIMUM: 95
-        run: |
-          total() { go tool cover -func="$1" | awk '/^total:/ { sub("%", "", $3); print $3 }'; }
-          grep -E '^mode:|/internal/(sim|ai)/' cover.out > rules.out
-          all=$(total cover.out)
-          rules=$(total rules.out)
-          {
-            echo "| Code | Coverage | Minimum |"
-            echo "|---|---|---|"
-            echo "| Rules and AI | $rules% | $MINIMUM% |"
-            echo "| Everything | $all% | none |"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          if ! awk -v got="$rules" -v min="$MINIMUM" 'BEGIN { exit !(got != "" && got + 0 >= min + 0) }'; then
-            echo "::error::Rules and AI coverage is $rules%, below the minimum of $MINIMUM%."
-            exit 1
-          fi
+        run: bash .github/coverage.sh
       - run: go build -trimpath -ldflags="-s -w" -o deathrow.exe .
       - uses: actions/upload-artifact@v7
         with:
           name: deathrow-windows
           path: deathrow.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.json
+          if-no-files-found: error
 
   web:
+    needs: windows # for the coverage figure
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -71,6 +60,10 @@ jobs:
         run: |
           go build -trimpath -ldflags="-s -w" -o web/deathrow.wasm .
           cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+          path: web
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web
