@@ -41,6 +41,14 @@ cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/
 
 On Windows, Ebitengine builds without cgo. `go test -race` does need cgo and a C compiler.
 
+## Seeing the game run
+
+The `go-ebiten-mcp` server (`.mcp.json`) starts the game, takes screenshots, sends input and reads game state. Use it to check visual and input changes.
+
+- It is only in builds with `-tags mcp` (`run_mcp.go`), so releases and the web version don't carry it. CI doesn't build that tag: run `go vet -tags mcp .` after changing `main.go` or either `run*.go`.
+- On Windows, `game_stop` leaves the game running, and the next `game_start` then reuses that old build. After `game_stop`, run this in PowerShell: `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8384 -State Listen).OwningProcess`
+- It uses a patched copy in `third_party/go-ebiten-mcp`, tied to Ebitengine v2.10.7. Read `third_party/README.md` before upgrading Ebitengine. If input stops working, check `injection` in `game_input_state`.
+
 ## Contributing
 
 Never commit directly to `main`. When the user asks for a commit:

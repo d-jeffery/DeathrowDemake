@@ -1,0 +1,234 @@
+package ebitenmcp
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hajimehoshi/ebiten/v2"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func (s *Server) addScriptTools(srv *mcpsdk.Server) {
+	mcpsdk.AddTool(srv, &mcpsdk.Tool{
+		Name: "game_script",
+		Description: "Run a sequence of input anchored to ticks, in one call. Reproducing a bug " +
+			"otherwise means several calls with a wait between each, which is neither " +
+			"repeatable nor something you can attach to an issue. Ticks are relative to the " +
+			"start of the script, so the same script works whenever it is run. Returns a " +
+			"contact sheet of the frames it was asked to capture.",
+		Annotations: mutating("Run a script"),
+	}, s.script)
+}
+
+// scriptStep is one moment in the sequence.
+//
+// The fields mirror the input tools rather than inventing a language: whatever
+// game_key or game_mouse can do, a step can do, and learning one teaches the
+// other.
+type scriptStep struct {
+	At int `json:"at" jsonschema:"tick to do this at, counted from the start of the script"`
+
+	Keys    []string     `json:"keys,omitempty" jsonschema:"keys to press, by name"`
+	Hold    int          `json:"hold,omitempty" jsonschema:"ticks to hold those keys for; defaults to 1"`
+	Release []string     `json:"release,omitempty" jsonschema:"keys held by an earlier step, to let go of now"`
+	Text    string       `json:"text,omitempty" jsonschema:"text to type"`
+	Mouse   *mouseStep   `json:"mouse,omitempty" jsonschema:"a mouse action: move, click, drag, hold, release, or scroll — the same one game_mouse takes"`
+	Touches []touchPoint `json:"touches,omitempty" jsonschema:"touches to hold at this moment; an empty list lifts them"`
+
+	Screenshot bool   `json:"screenshot,omitempty" jsonschema:"capture the frame here and include it in the contact sheet"`
+	Label      string `json:"label,omitempty" jsonschema:"a note for this step, shown on the captured frame"`
+}
+
+// mouseStep is a step's mouse action: the same one game_mouse takes, so a
+// sequence can do everything a call can. See mouseAction.
+type mouseStep = mouseAction
+
+type scriptInput struct {
+	Steps   []scriptStep `json:"steps" jsonschema:"the sequence, in any order; they are run by tick"`
+	Columns int          `json:"columns,omitempty" jsonschema:"columns in the returned contact sheet; defaults to 4"`
+	MaxSize int          `json:"max_size,omitempty" jsonschema:"longest side of the inline contact sheet in pixels; defaults to 1024"`
+}
+
+func (s *Server) script(ctx context.Context, _ *mcpsdk.CallToolRequest, in scriptInput) (*mcpsdk.CallToolResult, ScriptOutput, error) {
+	if err := s.requireInput(); err != nil {
+		return nil, ScriptOutput{}, err
+	}
+	if len(in.Steps) == 0 {
+		return nil, ScriptOutput{}, fmt.Errorf("a script needs steps")
+	}
+	if in.Columns <= 0 {
+		in.Columns = 4
+	}
+
+	steps := sortedSteps(in.Steps)
+	last := steps[len(steps)-1].At
+
+	// The budget covers the whole sequence, doubled because a step can wait on
+	// ticks of its own on top of the ones it is anchored to.
+	ctx, cancel := tickBudget(ctx, 2*(last+10))
+	defer cancel()
+
+	start := s.rt.Tick()
+
+	// Whatever this script pressed is let go of on the way out, however it
+	// leaves. Releasing only on success — which is what this used to do — meant
+	// a step that failed after pressing a key left it held, and the next tool
+	// inherited it; the failure then looked like it belonged there. Only the
+	// keys this script pressed, because the injector is shared and releasing
+	// everything would drop somebody else's.
+	held := map[ebiten.Key]bool{}
+	defer func() {
+		inj := s.rt.inject()
+		for k := range held {
+			inj.KeyUp(k)
+		}
+	}()
+
+	var (
+		frames []*Frame
+		log    []ScriptStep
+	)
+
+	for i, step := range steps {
+		if wait := int64(step.At) - (s.rt.Tick() - start); wait > 0 {
+			if err := s.rt.WaitTicks(ctx, int(wait)); err != nil {
+				return nil, ScriptOutput{}, s.stalled(err)
+			}
+		}
+
+		frame, err := s.runStep(ctx, step, held)
+		if err != nil {
+			// Stop rather than carry on. A sequence that continued past a step
+			// that did not happen produces a result that means nothing, and
+			// hides which step was the problem.
+			return nil, ScriptOutput{}, fmt.Errorf("step %d (at tick %d) failed: %w", i, step.At, err)
+		}
+
+		log = append(log, ScriptStep{Step: i, At: step.At, Tick: s.rt.Tick(), Label: step.Label})
+
+		if frame != nil {
+			frames = append(frames, frame)
+		}
+	}
+
+	out := ScriptOutput{
+		Steps:    len(steps),
+		Ticks:    s.rt.Tick() - start,
+		Log:      log,
+		Tick:     s.rt.Tick(),
+		Captured: len(frames),
+	}
+
+	if len(frames) == 0 {
+		return nil, out, nil
+	}
+
+	sheet := contactSheet(frames, in.Columns)
+
+	art, err := s.media.savePNG("script", sheet)
+	if err != nil {
+		return nil, ScriptOutput{}, err
+	}
+	out.Sheet = art
+
+	note := fmt.Sprintf("%d steps over %d ticks, %d frames captured",
+		len(steps), s.rt.Tick()-start, len(frames))
+
+	result, _, err := imageResult(sheet, art, note, in.MaxSize, false)
+	if err != nil {
+		return nil, ScriptOutput{}, err
+	}
+	return result, out, nil
+}
+
+// runStep performs one step and returns the frame if it asked for one.
+func (s *Server) runStep(ctx context.Context, step scriptStep, held map[ebiten.Key]bool) (*Frame, error) {
+	inj := s.rt.inject()
+
+	for _, name := range step.Release {
+		keys, err := parseKeys([]string{name})
+		if err != nil {
+			return nil, err
+		}
+		inj.KeyUp(keys[0])
+		delete(held, keys[0])
+	}
+
+	if len(step.Keys) > 0 {
+		keys, err := parseKeys(step.Keys)
+		if err != nil {
+			return nil, err
+		}
+
+		hold := step.Hold
+		if hold <= 0 {
+			hold = 1
+		}
+
+		for _, k := range keys {
+			inj.KeyDown(k)
+			held[k] = true
+		}
+		if err := s.rt.WaitTicks(ctx, hold); err != nil {
+			return nil, err
+		}
+		for _, k := range keys {
+			inj.KeyUp(k)
+			delete(held, k)
+		}
+	}
+
+	if step.Text != "" {
+		inj.Type([]rune(step.Text))
+		if err := s.rt.WaitTicks(ctx, 1); err != nil {
+			return nil, err
+		}
+	}
+
+	if step.Touches != nil {
+		s.applyTouches(step.Touches)
+		if err := s.rt.WaitTicks(ctx, 1); err != nil {
+			return nil, err
+		}
+	}
+
+	if step.Mouse != nil {
+		if err := s.runMouseStep(ctx, step.Mouse); err != nil {
+			return nil, err
+		}
+	}
+
+	if !step.Screenshot {
+		return nil, nil
+	}
+
+	shotCtx, cancel := withTimeout(ctx)
+	defer cancel()
+
+	return s.rt.Capture(shotCtx)
+}
+
+func (s *Server) runMouseStep(ctx context.Context, m *mouseStep) error {
+	if _, err := s.applyMouse(ctx, *m); err != nil {
+		return err
+	}
+
+	// A tick after, so the game sees the move or the press in a frame of its
+	// own rather than folded into whatever the next step does.
+	return s.rt.WaitTicks(ctx, 1)
+}
+
+// sortedSteps puts the sequence in tick order, so a script can be written in
+// whatever order reads best.
+func sortedSteps(steps []scriptStep) []scriptStep {
+	out := make([]scriptStep, len(steps))
+	copy(out, steps)
+
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j].At < out[j-1].At; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out
+}

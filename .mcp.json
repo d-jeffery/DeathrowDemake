@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "go-ebiten-mcp": {
+      "command": "go",
+      "args": [
+        "run",
+        "github.com/bstkhq/go-ebiten-mcp/cmd/ebitenmcp",
+        "mcp",
+        "--start",
+        "go run -tags mcp ."
+      ]
+    }
+  }
+}
