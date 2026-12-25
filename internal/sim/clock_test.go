@@ -32,8 +32,45 @@ func TestRoundEnds(t *testing.T) {
 	if p.Pos != StartPos(1) || p.Stun != 0 || m.Disc.State != DiscLoose || m.Disc.Pos != (Vec{CourtWidth / 2, CourtHeight / 2}) {
 		t.Errorf("player = %+v, disc = %+v; want everything back in place", *p, m.Disc)
 	}
-	if p.Health != 40 || p.Hits != 3 || p.HitBy != 5 || !m.Players[2].Out || m.Score != [2]int{2, 1} {
+	if p.Health != 40+roundHeal || p.Hits != 3 || p.HitBy != 5 || !m.Players[2].Out || m.Score != [2]int{2, 1} {
 		t.Error("health, knockouts or score did not carry over")
+	}
+}
+
+func TestHealthBetweenRounds(t *testing.T) {
+	tests := []struct {
+		name         string
+		health, want int
+		out          bool
+	}{
+		{"hurt", 1, 1 + roundHeal, false},
+		{"slightly hurt", MaxHealth - 1, MaxHealth, false},
+		{"unhurt", MaxHealth, MaxHealth, false},
+		{"knocked out", 0, 0, true},
+	}
+	m := NewMatch(average, average)
+	m.Break, m.Clock = 0, 1
+	for i, tt := range tests {
+		m.Players[i].Health, m.Players[i].Out = tt.health, tt.out
+	}
+	m.Step(nil)
+	if m.Round != 2 {
+		t.Fatalf("round %d, want 2", m.Round)
+	}
+	for i, tt := range tests {
+		if p := m.Players[i]; p.Health != tt.want || p.Out != tt.out {
+			t.Errorf("%s: health %d and out %v, want %d and %v", tt.name, p.Health, p.Out, tt.want, tt.out)
+		}
+	}
+}
+
+func TestNoRecoveryAfterLastRound(t *testing.T) {
+	m := NewMatch(average, average)
+	m.Break, m.Round, m.Clock = 0, Rounds, 1
+	m.Players[0].Health = 40
+	m.Step(nil)
+	if !m.Over || m.Players[0].Health != 40 {
+		t.Errorf("over %v with health %d, want 40", m.Over, m.Players[0].Health)
 	}
 }
 

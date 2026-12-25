@@ -13,6 +13,7 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 ### Changed
 
+- Players still in the match get a little health back between rounds
 - The `-home` and `-away` options skip the menu
 
 ## [0.1.0] - 2026-12-25
