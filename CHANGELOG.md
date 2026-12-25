@@ -13,6 +13,7 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 ### Changed
 
+- Goalkeepers block and tackle a carrier who runs up to their hoop, so tapping shoot right in front of it no longer wins most matches
 - Players still in the match get a little health back between rounds
 - The `-home` and `-away` options skip the menu
 

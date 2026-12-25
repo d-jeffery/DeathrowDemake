@@ -21,6 +21,8 @@ const (
 	brawlerBot
 	// casualBot goes for the disc and takes quick shots from close by.
 	casualBot
+	// hoopBot goes for the disc, runs right up to the hoop and taps shoot.
+	hoopBot
 )
 
 const botReaction = 14
@@ -54,7 +56,7 @@ func (b *bot) act(g *Game) sim.Input {
 		b.seen = b.seen[1:]
 	}
 	then := b.seen[0]
-	if b.style == casualBot {
+	if b.style == casualBot || b.style == hoopBot {
 		return b.casual(g, then)
 	}
 	me := m.Players[g.controls.player]
@@ -85,12 +87,15 @@ func (b *bot) act(g *Game) sim.Input {
 	return sim.Input{Move: keyboardDir(target.Sub(me.Pos)), Shoot: hit && b.tick%10 < 5}
 }
 
-// casual plays without any trick, like someone new to the game.
+// casual plays without any trick, like someone new to the game, except that
+// hoopBot only shoots from right in front of the hoop.
 func (b *bot) casual(g *Game, then botView) sim.Input {
+	shotRange, charge := 170.0, 25 // of a quick shot
+	if b.style == hoopBot {
+		shotRange, charge = 32, 1
+	}
 	const (
-		shotRange = 170
-		charge    = 25 // of a quick shot
-		tooHigh   = 9  // off the hoop's height, for a straight shot
+		tooHigh   = 9 // off the hoop's height, for a straight shot
 		hitRange  = 26
 		lungeFrom = 45
 		farAway   = 170
@@ -202,6 +207,7 @@ func TestNoPlanWinsAlone(t *testing.T) {
 				if r.won {
 					wins++
 				}
+				sum.score[humanTeam] += r.score[humanTeam]
 				sum.deathrows += r.deathrows
 				sum.scored += r.scored
 				sum.goals += r.goals
@@ -232,6 +238,16 @@ func TestNoPlanWinsAlone(t *testing.T) {
 	if wins > matches*3/4 {
 		t.Errorf("only fighting won %d of %d matches", wins, matches)
 	}
+
+	r, wins = run(hoopBot)
+	t.Logf("shooting right at the hoop: won %d of %d", wins, matches)
+	if wins > matches/2 {
+		t.Errorf("only shooting right at the hoop won %d of %d matches", wins, matches)
+	}
+	// A run past the defence must stay worth trying.
+	if r.score[humanTeam] == 0 {
+		t.Error("shooting right at the hoop never scored")
+	}
 }
 
 // TestCasualPlayer plays whole matches as someone new to the game, against every
@@ -250,7 +266,7 @@ func TestCasualPlayer(t *testing.T) {
 	if s := os.Getenv("PLAYTEST_TEAM"); s != "" {
 		team, err := sim.FindTeam(s)
 		if err != nil {
-			t.Fatal("PLAYTEST_TEAM: ", err)
+			t.Fatalf("PLAYTEST_TEAM: %v", err)
 		}
 		home = team
 	}

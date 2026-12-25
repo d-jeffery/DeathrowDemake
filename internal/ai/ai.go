@@ -32,8 +32,9 @@ const (
 	closeFoe      = 80                     // an attacker this close comes before other duties
 	helpRange     = 120                    // how far teammates come to help from
 
-	keeperDepth = 26 // how far in front of the hoop the goalkeeper stands
-	keeperReach = 75 // how far from the hoop the goalkeeper goes for the disc
+	keeperDepth = 26    // how far in front of the hoop the goalkeeper stands
+	keeperReach = 75    // how far from the hoop the goalkeeper goes for the disc
+	guardChance = 0.005 // per tick and point of defence, of the goalkeeper tackling a carrier near the hoop
 )
 
 type role int
@@ -43,6 +44,7 @@ const (
 	roleDrift             // the same, without hurrying
 	roleChase             // get to a free disc
 	rolePress             // go at the opposing carrier, hit and lunge
+	roleGuard             // block the carrier's way to the hoop and tackle them
 	roleFight             // go after the foe in the grudge
 	roleFlee              // get away from them
 	roleCarry             // advance with the disc
@@ -215,7 +217,7 @@ func (b *Brain) decide(m *sim.Match, human, i int) {
 		case near && holder == sim.NoPlayer:
 			md.role = roleChase
 		case near && m.Players[holder].Team != p.Team:
-			md.role = rolePress
+			md.role = roleGuard
 		default:
 			// Shuffle along the goal, but run when covering from further away.
 			md.role, md.target = roleDrift, keeperSpot(m, p.Team)
@@ -375,6 +377,14 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 				in.Lunge = dist(p.Pos, prey) < lungeRange && b.chance(eager)
 			}
 			return in
+		}
+	case roleGuard:
+		if h := m.Disc.Holder; h != sim.NoPlayer && m.Players[h].Team != p.Team {
+			prey, own := m.Players[h].Pos, ownHoop(m, p.Team)
+			if dist(p.Pos, prey) < lungeRange && b.chance(guardChance*float64(m.Teams[p.Team].Defence)) {
+				return sim.Input{Move: unit(prey.Sub(p.Pos)), Lunge: true}
+			}
+			return sim.Input{Move: toward(m, i, own.Add(unit(prey.Sub(own)).Scale(keeperDepth)))}
 		}
 	case roleFight:
 		g := &b.grudges[i]
