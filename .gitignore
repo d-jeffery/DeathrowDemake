@@ -13,3 +13,4 @@
 # Test coverage
 /cover.out
 /rules.out
+/coverage.json
