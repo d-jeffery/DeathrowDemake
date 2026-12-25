@@ -2,9 +2,13 @@
 
 Notable changes to the game. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the latest changes, including unreleased ones.
+
 ## [Unreleased]
 
-Nothing has been released with a version number yet. The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the latest changes.
+## [0.1.0] - 2026-12-24
+
+The first release.
 
 ### Added
 
@@ -40,4 +44,5 @@ Nothing has been released with a version number yet. The [browser version](https
 - Keyboard and gamepad, including the D-pad
 - Windows and browser versions
 
-[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/commits/main
+[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/d-jeffery/DeathrowDemake/releases/tag/v0.1.0
