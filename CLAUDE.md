@@ -29,7 +29,26 @@ go vet ./...                                          # lint
 gofmt -l .                                            # list unformatted files
 ```
 
+To build the web version in Git Bash, then serve `web/` with any local web server:
+
+```sh
+GOOS=js GOARCH=wasm go build -o web/deathrow.wasm .
+cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/
+```
+
 On Windows, Ebitengine builds without cgo. `go test -race` does need cgo and a C compiler.
+
+## Contributing
+
+Never commit directly to `main`. When the user asks for a commit:
+
+1. Branch from an up-to-date `main`. Put one commit in each pull request.
+2. Review the change for bugs and broken rules from this file, and fix what you find. Run `gofmt -l .`, `go vet ./...` and `go test ./...`.
+3. Push the branch and open a pull request with `gh`. Describe the change, what the review found and the test results.
+4. Wait for the checks, then ask the user for approval. Merge only once they have approved that pull request, and never while a check is failing. Approval of a plan or of an earlier pull request doesn't count.
+5. Merge with `gh pr merge --rebase --delete-branch`, then update the local `main`.
+
+`.github/workflows/build.yml` tests and builds the Windows and web versions for every pull request. A push to `main` also publishes the web version to GitHub Pages, and a `v*` tag creates a public release with the exe.
 
 ## Architecture
 
