@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Deathrow Demake</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  #status {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem;
+    color: #f8f8f8; font: 16px/1.5 monospace; text-align: center;
+  }
+  #status[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="status" role="status">Loading&hellip;</div>
+<script src="wasm_exec.js"></script>
+<script>
+  const status = document.getElementById("status");
+
+  async function start() {
+    const response = await fetch("deathrow.wasm");
+    if (!response.ok) {
+      throw new Error(`deathrow.wasm: HTTP ${response.status}`);
+    }
+    const go = new Go();
+    const { instance } = await WebAssembly.instantiateStreaming(response, go.importObject);
+    status.hidden = true;
+    await go.run(instance);
+    // The game runs until the page closes, unless it crashes.
+    throw new Error("the game stopped");
+  }
+
+  start().catch((err) => {
+    console.error(err);
+    status.textContent = `The game could not run: ${err.message}. Try reloading the page.`;
+    status.hidden = false;
+  });
+</script>
+</body>
+</html>
