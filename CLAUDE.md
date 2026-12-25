@@ -98,6 +98,7 @@ Rules that span packages:
 - The goalkeeper is the last player in the formation who is still in, isn't the human's and doesn't have the disc (`isKeeper`), so someone always covers when the human takes over the goalkeeper. A team's only player left stays outfield.
 - AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 goals a match between AI teams and usually no more than one knockout. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
 - `TestNoPlanWinsAlone` in `internal/game` plays human-like bots: one goes for the disc, the other only for opponents, and both shoot Deathrows whenever they have the disc. AI-only matches don't show whether a person could win with one trick, so run it with `-v` after any balance change.
+- `TestCasualPlayer` plays a bot like someone new to the game against every team. To judge a balance change, compare hundreds of matches before and after it: `PLAYTEST_MATCHES=300 go test ./internal/game -run TestCasualPlayer -v`. The bot plays Sea Cats unless `PLAYTEST_TEAM` names another team.
 - Goalkeepers shuffle slowly near their goal on purpose, or almost nothing scores. They run only when covering from further away.
 
 ## Presentation
