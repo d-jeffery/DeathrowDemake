@@ -96,10 +96,11 @@ A lunge is a short dash that can't be steered. Touching an opposing carrier knoc
 
 ## Match clock
 
-`internal/sim/clock.go` runs four 60-second rounds with a 3-second break before each round after the first. The round length is our own choice; AI balance was measured on four minutes of play, so check it again after changing the length.
+`internal/sim/clock.go` runs four 60-second rounds with a 3-second break before each one, shown as a 3-2-1 countdown. The round length is our own choice; AI balance was measured on four minutes of play, so check it again after changing the length.
 
 - Play stops the moment the clock reaches zero. A goal on the last tick counts; a shot still in the air doesn't.
 - Each round starts from the formation with the disc in the centre (`lineUp`). Score, health and knockouts carry over. `lineUp` rebuilds each `Player`, so list any new field there if it must survive a round.
+- A new match starts in that break too, so a test that steps one must clear `Match.Break` first.
 - `Match.Over` says whether the match has ended. Don't use `Winner` for that: it is also `NoTeam` after a draw.
 
 ## Combat rules

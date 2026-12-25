@@ -6,9 +6,11 @@ import (
 	"deathrowdemake/internal/sim"
 )
 
-// newGame returns a game in which only the listed players can act.
+// newGame returns a game past its countdown in which only the listed players
+// can act.
 func newGame(active ...int) *Game {
 	g := New(sim.Teams[0], sim.Teams[1], 1)
+	g.match.Break = 0
 	for i := range g.match.Players {
 		g.match.Players[i].Stun = 1 << 30
 	}

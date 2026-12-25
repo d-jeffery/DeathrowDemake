@@ -139,6 +139,7 @@ func NewMatch(home, away Team) *Match {
 		Teams:  [2]Team{home, away},
 		Round:  1,
 		Clock:  RoundTicks,
+		Break:  breakTicks,
 		Winner: NoTeam,
 		Hoops: [2]Vec{
 			{HoopInset, CourtHeight / 2},

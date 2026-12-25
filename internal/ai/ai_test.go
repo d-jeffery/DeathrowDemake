@@ -10,7 +10,12 @@ import (
 
 var average = sim.Team{Name: "Average", Speed: 5, Strength: 5, Defence: 5, Teamwork: 5}
 
-func newMatch() *sim.Match { return sim.NewMatch(average, average) }
+// newMatch returns a match whose countdown is over.
+func newMatch() *sim.Match {
+	m := sim.NewMatch(average, average)
+	m.Break = 0
+	return m
+}
 
 // give hands player i the disc.
 func give(m *sim.Match, i int) {
@@ -134,6 +139,7 @@ func TestPresserHitsCarrier(t *testing.T) {
 // reports whether player 1 lands a hit on them.
 func brawl(hitter int) bool {
 	m := sim.NewMatch(sim.Team{Name: "Strong", Speed: 5, Strength: 10, Defence: 5, Teamwork: 5}, average)
+	m.Break = 0
 	for i := range m.Players {
 		if i > 1 {
 			m.Players[i].Stun = 1 << 30

@@ -5,7 +5,7 @@ const (
 	Rounds = 4
 	// RoundTicks is the length of a round.
 	RoundTicks = 60 * TicksPerSecond
-	// breakTicks is the pause before the second and later rounds.
+	// breakTicks is the pause before every round, for a countdown.
 	breakTicks = 3 * TicksPerSecond
 )
 

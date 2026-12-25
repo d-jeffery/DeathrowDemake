@@ -11,9 +11,10 @@ func idle(m *Match, ticks int) {
 
 func TestRoundEnds(t *testing.T) {
 	m := NewMatch(average, average)
-	if m.Round != 1 || m.Clock != RoundTicks || m.Break != 0 {
-		t.Fatalf("round %d, clock %d, break %d at the start", m.Round, m.Clock, m.Break)
+	if m.Round != 1 || m.Clock != RoundTicks || m.Break != breakTicks {
+		t.Fatalf("round %d, clock %d, break %d; want a break before round 1", m.Round, m.Clock, m.Break)
 	}
+	m.Break = 0
 	p := &m.Players[1]
 	p.Pos, p.Health, p.Hits, p.HitBy, p.Stun = Vec{400, 50}, 40, 3, 5, 2*RoundTicks
 	m.Players[2].Out = true
@@ -38,7 +39,6 @@ func TestRoundEnds(t *testing.T) {
 
 func TestBreakStopsPlay(t *testing.T) {
 	m := NewMatch(average, average)
-	m.Break = breakTicks
 	for range breakTicks {
 		m.Step([]Input{{Move: up}})
 	}
@@ -63,7 +63,7 @@ func TestFullTime(t *testing.T) {
 	for _, tt := range tests {
 		m := NewMatch(average, average)
 		m.Score = tt.score
-		idle(m, Rounds*RoundTicks+(Rounds-1)*breakTicks-1)
+		idle(m, Rounds*(RoundTicks+breakTicks)-1)
 		if m.Over {
 			t.Fatal("match ended early")
 		}

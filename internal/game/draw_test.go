@@ -21,6 +21,24 @@ func TestClockText(t *testing.T) {
 	}
 }
 
+// TestCountdown counts the whole break before round 1 by its displayed number.
+func TestCountdown(t *testing.T) {
+	m := sim.NewMatch(sim.Teams[0], sim.Teams[1])
+	last := 4
+	for tick := 0; m.Break > 0; tick++ {
+		if tick%sim.TicksPerSecond == 0 {
+			last--
+		}
+		if got := secondsLeft(m.Break); got != last {
+			t.Fatalf("tick %d shows %d, want %d", tick, got, last)
+		}
+		m.Step(nil)
+	}
+	if last != 1 {
+		t.Errorf("the countdown ended on %d, want 1", last)
+	}
+}
+
 func TestResultText(t *testing.T) {
 	m := sim.NewMatch(sim.Teams[0], sim.Teams[1])
 	m.Over = true

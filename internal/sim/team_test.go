@@ -19,7 +19,7 @@ func TestFindTeam(t *testing.T) {
 func TestSpeedAttribute(t *testing.T) {
 	fast, slow := average, average
 	fast.Speed, slow.Speed = 10, 1
-	m := NewMatch(fast, slow)
+	m := started(fast, slow)
 	home, away := m.Players[1].Pos.X, m.Players[5].Pos.X
 	in := make([]Input, 2*TeamSize)
 	in[1].Move, in[5].Move = right, right

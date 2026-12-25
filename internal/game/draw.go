@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"image/color"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -49,11 +50,22 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawText(screen)
 }
 
-const glyphWidth = 6
+const (
+	glyphWidth = 6
+
+	// The countdown's panel sits just above the disc on the centre spot.
+	countdownWidth  = 84
+	countdownHeight = 34
+	countdownY      = ScreenHeight/2 - 46
+)
 
 // drawText shows the score, the clock and announcements.
 func (g *Game) drawText(screen *ebiten.Image) {
 	m := g.match
+	if m.Break > 0 {
+		// Drawn before any text, so that shapes and text each stay in one batch.
+		vector.FillRect(screen, (ScreenWidth-countdownWidth)/2, countdownY, countdownWidth, countdownHeight, barColor, false)
+	}
 	home := fmt.Sprintf("%s %d", m.Teams[0].Name, m.Score[0])
 	ebitenutil.DebugPrintAt(screen, home, ScreenWidth/2-glyphWidth*(len(home)+1), 4)
 	ebitenutil.DebugPrintAt(screen, "-", ScreenWidth/2-glyphWidth/2, 4)
@@ -69,7 +81,8 @@ func (g *Game) drawText(screen *ebiten.Image) {
 		if m.Round == sim.Rounds {
 			text = "Final round"
 		}
-		printCentred(screen, text, ScreenHeight/2-20)
+		printCentred(screen, text, countdownY+2)
+		printCentred(screen, strconv.Itoa(secondsLeft(m.Break)), countdownY+16)
 	}
 }
 
@@ -77,10 +90,14 @@ func printCentred(screen *ebiten.Image, text string, y int) {
 	ebitenutil.DebugPrintAt(screen, text, (ScreenWidth-glyphWidth*len(text))/2, y)
 }
 
-// clockText formats ticks as minutes and seconds. It rounds up, so that 0:00
-// only shows once time has run out.
+// secondsLeft rounds up, so that 0 only shows once time has run out.
+func secondsLeft(ticks int) int {
+	return (ticks + sim.TicksPerSecond - 1) / sim.TicksPerSecond
+}
+
+// clockText formats ticks as minutes and seconds.
 func clockText(ticks int) string {
-	seconds := (ticks + sim.TicksPerSecond - 1) / sim.TicksPerSecond
+	seconds := secondsLeft(ticks)
 	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 

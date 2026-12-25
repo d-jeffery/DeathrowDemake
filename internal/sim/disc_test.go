@@ -14,10 +14,17 @@ var (
 // average has 5 for every attribute.
 var average = Team{Name: "Average", Speed: 5, Strength: 5, Defence: 5, Teamwork: 5}
 
+// started returns a new match whose countdown is over.
+func started(home, away Team) *Match {
+	m := NewMatch(home, away)
+	m.Break = 0
+	return m
+}
+
 // setup returns a match with only the given players. If any are given, the
 // first one holds the disc.
 func setup(players ...Player) *Match {
-	m := NewMatch(average, average)
+	m := started(average, average)
 	m.Players = players
 	if len(players) > 0 {
 		m.Disc = Disc{State: DiscHeld, Holder: 0, thrower: NoPlayer, Pos: carriedPos(&players[0])}
@@ -38,7 +45,7 @@ func shoot(m *Match, charge int) {
 }
 
 func TestPickup(t *testing.T) {
-	m := NewMatch(average, average)
+	m := started(average, average)
 	for range TicksPerSecond {
 		m.Step([]Input{{Move: right}})
 	}
@@ -386,7 +393,7 @@ func TestPlayersDoNotOverlap(t *testing.T) {
 
 func TestDeadHeatsAlternate(t *testing.T) {
 	for round := 1; round <= 4; round++ {
-		m := NewMatch(Teams[0], Teams[0])
+		m := started(Teams[0], Teams[0])
 		m.Round = round
 		for range 120 {
 			m.Step([]Input{0: {Move: right}, TeamSize: {Move: left}})
