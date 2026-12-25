@@ -53,37 +53,45 @@ func (g *Game) Draw(screen *ebiten.Image) {
 const (
 	glyphWidth = 6
 
-	// The countdown's panel sits just above the disc on the centre spot.
-	countdownWidth  = 84
-	countdownHeight = 34
-	countdownY      = ScreenHeight/2 - 46
+	// The announcement's panel sits just above the centre spot, where the disc
+	// lies during a countdown.
+	panelMinWidth = 84
+	panelHeight   = 34
+	panelY        = ScreenHeight/2 - 46
 )
 
 // drawText shows the score, the clock and announcements.
 func (g *Game) drawText(screen *ebiten.Image) {
 	m := g.match
-	if m.Break > 0 {
+	title, detail := announcement(m)
+	if title != "" {
 		// Drawn before any text, so that shapes and text each stay in one batch.
-		vector.FillRect(screen, (ScreenWidth-countdownWidth)/2, countdownY, countdownWidth, countdownHeight, barColor, false)
+		width := float32(max(panelMinWidth, glyphWidth*(max(len(title), len(detail))+3)))
+		vector.FillRect(screen, (ScreenWidth-width)/2, panelY, width, panelHeight, barColor, false)
 	}
 	home := fmt.Sprintf("%s %d", m.Teams[0].Name, m.Score[0])
 	ebitenutil.DebugPrintAt(screen, home, ScreenWidth/2-glyphWidth*(len(home)+1), 4)
 	ebitenutil.DebugPrintAt(screen, "-", ScreenWidth/2-glyphWidth/2, 4)
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%d %s", m.Score[1], m.Teams[1].Name), ScreenWidth/2+glyphWidth, 4)
 	printCentred(screen, fmt.Sprintf("Round %d  %s", m.Round, clockText(m.Clock)), 18)
+	printCentred(screen, title, panelY+2)
+	printCentred(screen, detail, panelY+16)
+}
 
+// announcement returns the two lines to show over the court between rounds and
+// after the match. They are empty during play.
+func announcement(m *sim.Match) (title, detail string) {
 	switch {
 	case m.Over:
-		printCentred(screen, resultText(m), ScreenHeight/2-20)
-		printCentred(screen, "Press Enter or Start to play again", ScreenHeight/2-4)
+		return resultText(m), "Press Enter or Start to play again"
 	case m.Break > 0:
-		text := fmt.Sprintf("Round %d", m.Round)
+		title = fmt.Sprintf("Round %d", m.Round)
 		if m.Round == sim.Rounds {
-			text = "Final round"
+			title = "Final round"
 		}
-		printCentred(screen, text, countdownY+2)
-		printCentred(screen, strconv.Itoa(secondsLeft(m.Break)), countdownY+16)
+		return title, strconv.Itoa(secondsLeft(m.Break))
 	}
+	return "", ""
 }
 
 func printCentred(screen *ebiten.Image, text string, y int) {
