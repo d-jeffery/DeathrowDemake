@@ -6,6 +6,15 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 ## [Unreleased]
 
+### Added
+
+- A menu to choose both teams and compare their strengths, also in the browser
+- A choice between a rematch and the menu after a match
+
+### Changed
+
+- The `-home` and `-away` options skip the menu
+
 ## [0.1.0] - 2026-12-25
 
 The first release.

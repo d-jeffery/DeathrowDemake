@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), a futuristic full-contact disc sport, as a simplified top-down 2D game in Go with [Ebitengine](https://ebitengine.org) v2.
 
-**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match is four timed rounds, or ends early when a whole team is knocked out. There is no blocking, throwing, substitution, menu, art or audio yet.
+**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match is four timed rounds, or ends early when a whole team is knocked out. A menu before it lets the human choose both teams. There is no blocking, throwing, substitution, art or audio yet.
 
-**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession; Enter or Start begins a new match after one ends:
+**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession; after a match, Enter or Start begins a rematch and Escape or Back opens the menu:
 
 | Button | With the disc | Without it |
 |---|---|---|
@@ -20,7 +20,7 @@ A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/De
 
 ```sh
 go run .                                              # run the game
-go run . -home marines -away blackdragons             # choose teams (keys: see sim.Teams)
+go run . -home marines -away blackdragons             # choose teams and skip the menu (keys: see sim.Teams)
 go build -o deathrow.exe .                            # build
 go test ./...                                         # all tests
 go test ./internal/sim -run TestPlayerMovement -v     # one test
@@ -78,6 +78,7 @@ Rules that span packages:
 - **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and AI all produce that same type; this is what lets local players take over AI-controlled team members. Single-player with AI comes first, then local multiplayer. Online play is not planned.
 - **Court versus screen coordinates.** The sim only knows court coordinates. Only `camera` converts them to screen pixels, rounding to whole pixels.
 - **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` asks the AI for everyone's input, then replaces the controlled player's. Control jumps to any teammate who gains the disc, so AI players on the human's team never pass or shoot.
+- **Either a menu or a match.** `Game.menu` is nil during a match, and `Game.match` is nil in the menu. `Game.update` takes the pressed `buttons` as data, so tests can go through menus and matches without a window. Input rules go in `menu.go` and drawing in `menu_draw.go`.
 - **`Input.Pass`, `Input.Lunge` and `Input.Attack` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
 - **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
 
