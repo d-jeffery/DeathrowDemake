@@ -2,36 +2,48 @@ package game
 
 import (
 	"math"
-	"os"
-	"strconv"
+	"runtime"
 	"sync"
 	"testing"
 
+	"deathrowdemake/internal/ai"
 	"deathrowdemake/internal/sim"
 )
 
-// botStyle is a bot's plan. The bots stand in for people: they see other players
-// late, as a person would, and move in eight directions.
-type botStyle int
+// bot stands in for a person with one simple plan. It sees the match late, as a
+// person would, and moves in eight directions.
+type bot struct {
+	plan botPlan
+	seen []botView
+	tick int
+}
 
-const (
-	// deathrowBot goes for the disc and shoots nothing but Deathrows.
-	deathrowBot botStyle = iota
-	// brawlerBot goes for opponents, and also shoots nothing but Deathrows.
-	brawlerBot
-	// casualBot goes for the disc and takes quick shots from close by.
-	casualBot
-	// hoopBot goes for the disc, runs right up to the hoop and taps shoot.
-	hoopBot
+type botPlan struct {
+	name string
+	// shotRange is how close to the hoop the bot starts to shoot, and charge
+	// how many ticks it charges.
+	shotRange float64
+	charge    int
+	// aimsAside is for shooting past the side of the hoop the goalkeeper
+	// leaves open.
+	aimsAside bool
+	// fights is for going after opponents instead of the disc.
+	fights bool
+}
+
+var (
+	casualBot   = botPlan{name: "Casual", shotRange: 170, charge: 25}
+	carefulBot  = botPlan{name: "Careful shooter", shotRange: 150, charge: 50, aimsAside: true}
+	fighterBot  = botPlan{name: "Fighter", shotRange: 170, charge: 25, fights: true}
+	deathrowBot = botPlan{name: "Deathrows only", shotRange: 330, charge: sim.FullCharge + 2}
+	brawlerBot  = botPlan{name: "Fighter with Deathrows", shotRange: 330, charge: sim.FullCharge + 2, fights: true}
+	// hoopBot runs right up to the hoop and taps shoot.
+	hoopBot = botPlan{name: "Runs to the hoop", shotRange: 32, charge: 1}
+
+	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot}
 )
 
 const botReaction = 14
-
-type bot struct {
-	style botStyle
-	seen  []botView
-	tick  int
-}
 
 type botView struct {
 	players []sim.Player
@@ -56,80 +68,74 @@ func (b *bot) act(g *Game) sim.Input {
 		b.seen = b.seen[1:]
 	}
 	then := b.seen[0]
-	if b.style == casualBot || b.style == hoopBot {
-		return b.casual(g, then)
+	if then.me != g.controls.player {
+		return sim.Input{} // has not noticed yet that control moved
 	}
-	me := m.Players[g.controls.player]
-
-	if m.Disc.Holder == g.controls.player {
-		// Line up with the hoop and always charge a Deathrow.
-		to := m.Hoops[1].Sub(me.Pos)
-		switch {
-		case math.Abs(to.Y) > 6 && me.Charge == 0:
-			return sim.Input{Move: keyboardDir(sim.Vec{Y: to.Y})}
-		case to.X > 300:
-			return sim.Input{Move: sim.Vec{X: 1}}
-		}
-		return sim.Input{Move: sim.Vec{X: 1}, Shoot: me.Charge < sim.FullCharge+2}
+	if then.disc.Holder == then.me {
+		return b.attack(m, then)
 	}
-
-	near, nearDist := sim.NoPlayer, math.Inf(1)
-	for i, p := range then.players {
-		if d := p.Pos.Sub(me.Pos).Len(); p.Team != humanTeam && !p.Out && d < nearDist {
-			near, nearDist = i, d
-		}
-	}
-	target := then.disc.Pos
-	if b.style == brawlerBot && near != sim.NoPlayer {
-		target = then.players[near].Pos
-	}
-	hit := nearDist < 26 && (b.style == brawlerBot || near == then.disc.Holder)
-	return sim.Input{Move: keyboardDir(target.Sub(me.Pos)), Shoot: hit && b.tick%10 < 5}
+	return b.defend(m, then)
 }
 
-// casual plays without any trick, like someone new to the game, except that
-// hoopBot only shoots from right in front of the hoop.
-func (b *bot) casual(g *Game, then botView) sim.Input {
-	shotRange, charge := 170.0, 25 // of a quick shot
-	if b.style == hoopBot {
-		shotRange, charge = 32, 1
+// attack runs to the hoop with the disc, lines up and shoots.
+func (b *bot) attack(m *sim.Match, then botView) sim.Input {
+	const tooHigh = 9 // off the target's height, for a straight shot
+	me := m.Players[then.me]
+	hoop := m.Hoops[1-humanTeam]
+	to, lineUp := hoop.Sub(me.Pos), float64(tooHigh)
+	if b.plan.aimsAside {
+		lineUp = 3
+		keeper := then.players[len(then.players)-1]
+		if keeper.Pos.Y > hoop.Y {
+			to.Y -= 8
+		} else {
+			to.Y += 8
+		}
 	}
+	if to.Len() >= b.plan.shotRange || to.X <= 20 {
+		return sim.Input{Move: keyboardDir(sim.Vec{X: to.X, Y: 1.2 * to.Y})}
+	}
+	if math.Abs(to.Y) > lineUp && me.Charge == 0 {
+		if math.Abs(math.Abs(to.Y)-to.X) < 12 {
+			return sim.Input{Move: keyboardDir(to), Shoot: true} // on a diagonal
+		}
+		return sim.Input{Move: keyboardDir(sim.Vec{Y: to.Y})}
+	}
+	in := sim.Input{Move: sim.Vec{X: 1}, Shoot: me.Charge < b.plan.charge}
+	if math.Abs(to.Y) > tooHigh {
+		in.Move = keyboardDir(to)
+	}
+	return in
+}
+
+// defend goes for the disc and its carrier, or for the nearest opponent.
+func (b *bot) defend(m *sim.Match, then botView) sim.Input {
 	const (
-		tooHigh   = 9 // off the hoop's height, for a straight shot
 		hitRange  = 26
 		lungeFrom = 45
 		farAway   = 170
 	)
-	if then.me != g.controls.player {
-		return sim.Input{} // has not noticed yet that control moved
-	}
-	me := g.match.Players[then.me]
-
-	if then.disc.Holder == then.me {
-		to := g.match.Hoops[1].Sub(me.Pos)
-		if to.Len() >= shotRange || to.X <= 20 {
-			return sim.Input{Move: keyboardDir(sim.Vec{X: to.X, Y: 1.2 * to.Y})}
-		}
-		high := math.Abs(to.Y) > tooHigh
-		if high && me.Charge == 0 {
-			if math.Abs(math.Abs(to.Y)-to.X) < 12 {
-				return sim.Input{Move: keyboardDir(to), Shoot: true} // on a diagonal
+	me := m.Players[then.me].Pos
+	swing := b.tick%10 < 5
+	if b.plan.fights {
+		near, nearDist := sim.NoPlayer, math.Inf(1)
+		for i, p := range then.players {
+			if d := p.Pos.Sub(me).Len(); p.Team != humanTeam && !p.Out && d < nearDist {
+				near, nearDist = i, d
 			}
-			return sim.Input{Move: keyboardDir(sim.Vec{Y: to.Y})}
 		}
-		in := sim.Input{Move: sim.Vec{X: 1}, Shoot: me.Charge < charge}
-		if high {
-			in.Move = keyboardDir(to)
+		if near != sim.NoPlayer {
+			to := then.players[near].Pos.Sub(me)
+			return sim.Input{Move: keyboardDir(to), Shoot: nearDist < hitRange && swing}
 		}
-		return in
 	}
 
-	to := then.disc.Pos.Sub(me.Pos)
+	to := then.disc.Pos.Sub(me)
 	in := sim.Input{Move: keyboardDir(to), Pass: to.Len() > farAway && b.tick%45 == 0}
 	if h := then.disc.Holder; h != sim.NoPlayer && then.players[h].Team != humanTeam {
-		switch d := then.players[h].Pos.Sub(me.Pos).Len(); {
+		switch d := then.players[h].Pos.Sub(me).Len(); {
 		case d < hitRange:
-			in.Shoot = b.tick%10 < 5
+			in.Shoot = swing
 		case d < lungeFrom:
 			in.Lunge = b.tick%30 == 0
 		}
@@ -137,43 +143,98 @@ func (b *bot) casual(g *Game, then botView) sim.Input {
 	return in
 }
 
-type botResult struct {
-	won, lost             bool
-	score                 [2]int
-	knockouts             int
-	deathrows, scored     int
-	goals, goalsInARow    int
-	longestHold, holdTime int
+// tally adds up what happened in one or more matches.
+type tally struct {
+	matches, won, lost int // by the home team
+	score              [2]int
+	knockouts          int
+	early              int // matches that ended before full time
+	// Shots by the players being watched: the bot's team, or everyone.
+	shots, shotGoals         int // without Deathrows
+	deathrows, deathrowGoals int
+	goalsInARow              int // within 3 seconds of the same team's last
+	longestHold              int // ticks with one player, or free
 }
 
-// playBot plays a whole match with the bot in the human's place.
-func playBot(style botStyle, home, away sim.Team, seed uint64) (r botResult) {
+func (t *tally) add(o tally) {
+	t.matches += o.matches
+	t.won += o.won
+	t.lost += o.lost
+	t.score[0] += o.score[0]
+	t.score[1] += o.score[1]
+	t.knockouts += o.knockouts
+	t.early += o.early
+	t.shots += o.shots
+	t.shotGoals += o.shotGoals
+	t.deathrows += o.deathrows
+	t.deathrowGoals += o.deathrowGoals
+	t.goalsInARow += o.goalsInARow
+	t.longestHold = max(t.longestHold, o.longestHold)
+}
+
+func (t tally) goals() int { return t.score[0] + t.score[1] }
+
+// percent is n as a rounded percentage of all, or 0 of nothing.
+func percent(n, all int) int {
+	if all == 0 {
+		return 0
+	}
+	return int(math.Round(100 * float64(n) / float64(all)))
+}
+
+// playBot plays a whole match with a bot in the human's place.
+func playBot(plan botPlan, home, away sim.Team, seed uint64) tally {
 	g := New(home, away, seed)
-	b := &bot{style: style}
-	lastGoal, lastTeam, holder := -1000, sim.NoTeam, sim.NoPlayer
-	mine := false
-	for tick := 0; !g.over(); tick++ {
-		score, disc := g.match.Score, g.match.Disc
-		g.step(b.act(g))
-		m := g.match
+	b := &bot{plan: plan}
+	return watch(g.match, func() { g.step(b.act(g)) }, func(team int) bool { return team == humanTeam })
+}
+
+// playAI plays a whole match between two AI teams.
+func playAI(home, away sim.Team, seed uint64) tally {
+	m, brain := sim.NewMatch(home, away), ai.New(seed)
+	in := make([]sim.Input, len(m.Players))
+	step := func() {
+		brain.Inputs(m, sim.NoPlayer, in)
+		m.Step(in)
+	}
+	return watch(m, step, func(int) bool { return true })
+}
+
+// watch steps a match to its end. It counts the shots of the teams for which
+// watched returns true.
+func watch(m *sim.Match, step func(), watched func(team int) bool) tally {
+	r := tally{matches: 1}
+	lastGoal, lastTeam := -1000, sim.NoTeam
+	holder, held := sim.NoPlayer, 0
+	shooter, deathrow := sim.NoTeam, false // of the last shot
+	for tick := 0; !m.Over; tick++ {
+		score, disc := m.Score, m.Disc
+		step()
 		if m.Disc.State == sim.DiscShot && disc.State != sim.DiscShot {
-			mine = disc.Holder < sim.TeamSize && m.Disc.Deathrow
-			if mine {
+			shooter, deathrow = m.Players[disc.Holder].Team, m.Disc.Deathrow
+			switch {
+			case !watched(shooter):
+			case deathrow:
 				r.deathrows++
+			default:
+				r.shots++
 			}
 		}
 		if m.Break > 0 || m.Disc.Holder != holder {
-			holder, r.holdTime = m.Disc.Holder, 0
+			holder, held = m.Disc.Holder, 0
 		}
-		r.holdTime++
-		r.longestHold = max(r.longestHold, r.holdTime)
+		held++
+		r.longestHold = max(r.longestHold, held)
 		for team := range score {
 			if m.Score[team] == score[team] {
 				continue
 			}
-			r.goals++
-			if mine && team == humanTeam {
-				r.scored++
+			if team == shooter && watched(team) {
+				if deathrow {
+					r.deathrowGoals++
+				} else {
+					r.shotGoals++
+				}
 			}
 			if team == lastTeam && tick-lastGoal < 3*sim.TicksPerSecond {
 				r.goalsInARow++
@@ -181,14 +242,42 @@ func playBot(style botStyle, home, away sim.Team, seed uint64) (r botResult) {
 			lastGoal, lastTeam = tick, team
 		}
 	}
-	r.won, r.lost = g.match.Winner == humanTeam, g.match.Winner == 1-humanTeam
-	r.score = g.match.Score
-	for i := range g.match.Players {
-		if g.match.Players[i].Out {
+	switch m.Winner {
+	case 0:
+		r.won = 1
+	case 1:
+		r.lost = 1
+	}
+	r.score = m.Score
+	if m.Clock > 0 {
+		r.early = 1
+	}
+	for i := range m.Players {
+		if m.Players[i].Out {
 			r.knockouts++
 		}
 	}
 	return r
+}
+
+// playMany adds up matches with seeds from 0. It leaves a few processor threads
+// free, so that a long playtest doesn't slow down the computer.
+func playMany(matches int, play func(seed uint64) tally) (sum tally) {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	free := make(chan struct{}, max(1, runtime.NumCPU()-4))
+	for seed := range uint64(matches) {
+		free <- struct{}{}
+		wg.Go(func() {
+			r := play(seed)
+			<-free
+			mu.Lock()
+			defer mu.Unlock()
+			sum.add(r)
+		})
+	}
+	wg.Wait()
+	return sum
 }
 
 // TestNoPlanWinsAlone plays whole matches with one-trick bots. It fails if one
@@ -196,32 +285,17 @@ func playBot(style botStyle, home, away sim.Team, seed uint64) (r botResult) {
 // Deathrow and the AI backed away from punches.
 func TestNoPlanWinsAlone(t *testing.T) {
 	const matches = 60
-	run := func(style botStyle) (sum botResult, wins int) {
-		var mu sync.Mutex
-		var wg sync.WaitGroup
-		for seed := range uint64(matches) {
-			wg.Go(func() {
-				r := playBot(style, sim.Teams[1], sim.Teams[seed%4], seed)
-				mu.Lock()
-				defer mu.Unlock()
-				if r.won {
-					wins++
-				}
-				sum.score[humanTeam] += r.score[humanTeam]
-				sum.deathrows += r.deathrows
-				sum.scored += r.scored
-				sum.goals += r.goals
-				sum.goalsInARow += r.goalsInARow
-				sum.longestHold = max(sum.longestHold, r.longestHold)
-			})
-		}
-		wg.Wait()
-		return sum, wins
+	run := func(plan botPlan) tally {
+		r := playMany(matches, func(seed uint64) tally {
+			return playBot(plan, sim.Teams[1], sim.Teams[seed%4], seed)
+		})
+		t.Logf("%s: won %d of %d", plan.name, r.won, matches)
+		return r
 	}
 
-	r, wins := run(deathrowBot)
-	rate, again := 100*r.scored/r.deathrows, 100*r.goalsInARow/r.goals
-	t.Logf("Deathrow bot: won %d of %d, %d%% of Deathrows scored, %d%% of goals came within 3s of the last", wins, matches, rate, again)
+	r := run(deathrowBot)
+	rate, again := percent(r.deathrowGoals, r.deathrows), percent(r.goalsInARow, r.goals())
+	t.Logf("%d%% of Deathrows scored, %d%% of goals came within 3s of the last", rate, again)
 	// Few score, since this bot always shoots at the goalkeeper.
 	if rate > 65 {
 		t.Errorf("%d%% of Deathrows scored, want fewer", rate)
@@ -233,16 +307,13 @@ func TestNoPlanWinsAlone(t *testing.T) {
 		t.Errorf("the disc stayed with one player, or free, for %d ticks", r.longestHold)
 	}
 
-	_, wins = run(brawlerBot)
-	t.Logf("brawler: won %d of %d", wins, matches)
-	if wins > matches*3/4 {
-		t.Errorf("only fighting won %d of %d matches", wins, matches)
+	if r := run(brawlerBot); r.won > matches*3/4 {
+		t.Errorf("only fighting won %d of %d matches", r.won, matches)
 	}
 
-	r, wins = run(hoopBot)
-	t.Logf("shooting right at the hoop: won %d of %d", wins, matches)
-	if wins > matches/2 {
-		t.Errorf("only shooting right at the hoop won %d of %d matches", wins, matches)
+	r = run(hoopBot)
+	if r.won > matches/2 {
+		t.Errorf("only shooting right at the hoop won %d of %d matches", r.won, matches)
 	}
 	// A run past the defence must stay worth trying.
 	if r.score[humanTeam] == 0 {
@@ -251,53 +322,17 @@ func TestNoPlanWinsAlone(t *testing.T) {
 }
 
 // TestCasualPlayer plays whole matches as someone new to the game, against every
-// team. It only fails on hopeless results; run it with -v to see the rest. The
-// environment variables PLAYTEST_MATCHES and PLAYTEST_TEAM set the matches per
-// opponent and the bot's own team. Judging balance takes hundreds of matches.
+// team. It only fails on hopeless results. TestPlaytest measures balance.
 func TestCasualPlayer(t *testing.T) {
-	matches, home := 40, sim.Teams[0]
-	if s := os.Getenv("PLAYTEST_MATCHES"); s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || n < 1 {
-			t.Fatalf("PLAYTEST_MATCHES is %q, want a positive number", s)
-		}
-		matches = n
-	}
-	if s := os.Getenv("PLAYTEST_TEAM"); s != "" {
-		team, err := sim.FindTeam(s)
-		if err != nil {
-			t.Fatalf("PLAYTEST_TEAM: %v", err)
-		}
-		home = team
-	}
+	const matches = 40
+	home := sim.Teams[0]
 	for _, away := range sim.Teams {
 		t.Run(away.Key(), func(t *testing.T) {
-			results := make([]botResult, matches)
-			var wg sync.WaitGroup
-			for seed := range results {
-				wg.Go(func() { results[seed] = playBot(casualBot, home, away, uint64(seed)) })
-			}
-			wg.Wait()
-
-			var won, lost, knockouts int
-			var goals [2]int
-			for _, r := range results {
-				if r.won {
-					won++
-				}
-				if r.lost {
-					lost++
-				}
-				knockouts += r.knockouts
-				goals[0] += r.score[0]
-				goals[1] += r.score[1]
-			}
-			per := func(n int) float64 { return float64(n) / float64(matches) }
-			t.Logf("%s against %s: won %.0f%%, lost %.0f%%, goals %.1f-%.1f, %.1f knockouts a match, over %d matches",
-				home.Name, away.Name, 100*per(won), 100*per(lost), per(goals[0]), per(goals[1]), per(knockouts), matches)
-			// A handful of matches can all go one way by chance.
-			if matches >= 40 && (won == matches || lost == matches || goals[0] == 0) {
-				t.Errorf("won %d, lost %d and scored %d goals in %d matches; want a contest", won, lost, goals[0], matches)
+			r := playMany(matches, func(seed uint64) tally { return playBot(casualBot, home, away, seed) })
+			t.Logf("%s against %s: won %d, lost %d, goals %d-%d in %d matches",
+				home.Name, away.Name, r.won, r.lost, r.score[0], r.score[1], matches)
+			if r.won == matches || r.lost == matches || r.score[humanTeam] == 0 {
+				t.Error("want a contest")
 			}
 		})
 	}

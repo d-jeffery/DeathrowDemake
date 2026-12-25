@@ -89,4 +89,10 @@ The Deathrows-only bot's ordinary shots are 2 a match that left before they were
 - **Accuracy:** a result from 300 matches can be off by about 6 percentage points, and one from 600 by about 4. Smaller differences may be chance.
 - **Bots are not people.** They repeat one plan and never learn. Use them to compare versions, not to predict how a particular person will do.
 - **Settings:** 300 matches for each pairing and home side, using AI seeds 0 to 299. Bots always play at home.
-- **Repeating it:** the casual bot is in the repo; [CLAUDE.md](../CLAUDE.md) explains how to run it. Its results differ from these since players get some health back between rounds. The other bots and the script behind the tables aren't there yet; [issue #24](https://github.com/d-jeffery/DeathrowDemake/issues/24) covers them. `go test ./internal/ai -run TestMatches -v` and `go test ./internal/game -run TestNoPlanWinsAlone -v` give a quicker, rougher check.
+- **Repeating it:** run this command in Git Bash. It takes about a minute and writes the results for the current code to [playtest-results.md](playtest-results.md):
+
+  ```sh
+  PLAYTEST_MATCHES=300 go test ./internal/game -run 'TestPlaytest$' -count=1 -v
+  ```
+
+  Those results differ from the ones here because the rules and the AI have changed since 0.1.0. They also include a sixth bot, which runs right up to the hoop and taps shoot.
