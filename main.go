@@ -27,7 +27,8 @@ func main() {
 	if flag.NFlag() > 0 {
 		open = game.New // the teams are already chosen
 	}
-	if err := ebiten.RunGame(open(*home, *away, rand.Uint64())); err != nil {
+	newGame := func() ebiten.Game { return open(*home, *away, rand.Uint64()) }
+	if err := runGame(newGame); err != nil {
 		log.Fatal(err)
 	}
 }
