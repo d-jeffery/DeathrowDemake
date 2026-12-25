@@ -1,0 +1,43 @@
+# Changelog
+
+Notable changes to the game. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+Nothing has been released with a version number yet. The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the latest changes.
+
+### Added
+
+**Match**
+
+- Two teams of four on a scrolling court with a raised hoop at each end
+- Four one-minute rounds, each after a three-second countdown; score, health and knockouts carry over
+- A win on goals or by knocking out the whole opposing team, and a draw when the score is level
+- A new match with Enter or Start once one has ended
+
+**Disc**
+
+- Picking up, catching and intercepting the disc, and passes that find a teammate
+- Charged shots: the harder the shot, the harder it is to catch
+- Deathrow shots, marked by a pulsing green disc, which knock down the first player they hit and explode
+- A stun for holding a charge too long
+- Hoops that throw the disc back toward the centre after a goal
+
+**Combat**
+
+- A punch, punch, kick combo on one button, which can also hurt teammates
+- Health and knockouts that last for the whole match
+- Lunges and kicks that knock the disc from a carrier, while punches don't
+
+**Teams and computer players**
+
+- Sea Cats, Marines, Demons and Black Dragons, with their own speed, strength, defence and teamwork
+- Team choice with the `-home` and `-away` options
+- Computer-controlled teammates and opponents who mark, pass, shoot, keep goal and fight back
+
+**Controls and platforms**
+
+- Keyboard and gamepad, including the D-pad
+- Windows and browser versions
+
+[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/commits/main

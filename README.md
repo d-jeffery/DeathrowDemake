@@ -1,0 +1,79 @@
+# Deathrow Demake
+
+A retro, top-down 2D take on [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), the 2002 Xbox game about a violent, futuristic disc sport. Written in Go with [Ebitengine](https://ebitengine.org).
+
+**[Play it in your browser](https://daniel-jeffery.me/DeathrowDemake/)** with a keyboard or gamepad.
+
+![A Deathrow shot explodes on a player in front of the hoop](docs/screenshot.png)
+
+The game is playable but unfinished: players are still plain circles, and there is no menu, sound or multiplayer yet. See the [changelog](CHANGELOG.md) for what's in so far.
+
+## How to play
+
+You lead the red team of four and attack the hoop on the right. You control the player with the yellow ring; the computer plays everyone else. When a teammate gets the disc, you take over that player.
+
+Score the most goals in four one-minute rounds, or knock out the whole opposing team.
+
+### Controls
+
+Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons depend on whether you have the disc:
+
+| Keyboard | Xbox gamepad | With the disc | Without the disc |
+|---|---|---|---|
+| J or Z | A | Pass | Switch to the teammate nearest the disc |
+| K or X | X | Hold to charge, release to shoot | Attack: punch, punch, kick |
+| L or C | Y | – | Lunge |
+| Enter | Start | New match, once one has ended | New match, once one has ended |
+
+### Tips
+
+- **Only shots score.** Passes go under the hoop. Passes find a teammate by themselves, but shots go exactly where you face.
+- **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down, teammates included. Hold it too long and you stun yourself.
+- **Getting the disc:** a kick or a lunge knocks it loose; punches don't. A lunge that misses leaves you open for a moment.
+- **Health doesn't come back.** A player who runs out is gone for the rest of the match. You can hurt your own teammates too.
+
+## Run it yourself
+
+You need [Go](https://go.dev/dl/) 1.27.5 or later. The game is developed and tested on Windows; other systems may need Ebitengine's [extra packages](https://ebitengine.org/en/documents/install.html).
+
+```sh
+git clone https://github.com/d-jeffery/DeathrowDemake.git
+cd DeathrowDemake
+go run .
+```
+
+Choose the teams with `-home` (yours) and `-away`:
+
+```sh
+go run . -home marines -away blackdragons
+```
+
+| Team | Option | Speed | Strength | Defence | Teamwork |
+|---|---|---|---|---|---|
+| Sea Cats (default home) | `seacats` | 9 | 3 | 5 | 7 |
+| Marines | `marines` | 6 | 6 | 8 | 8 |
+| Demons (default away) | `demons` | 5 | 9 | 8 | 3 |
+| Black Dragons | `blackdragons` | 8 | 5 | 6 | 5 |
+
+Defence and teamwork only affect computer-controlled players.
+
+## Development
+
+| Folder | Contents |
+|---|---|
+| `internal/sim` | The rules, without any graphics |
+| `internal/ai` | The computer-controlled players |
+| `internal/game` | Input, camera and drawing |
+| `web` | The page that runs the browser version |
+
+```sh
+go test ./...
+go vet ./...
+gofmt -l .
+```
+
+Changes go through pull requests, which are checked for formatting, test coverage and known vulnerabilities. Merging to `main` updates the browser version. [CLAUDE.md](CLAUDE.md) covers the design, the rules in detail, the web build and how the game is balanced.
+
+## Licence
+
+The code is available under the [MIT licence](LICENSE). This is an unofficial fan project, not connected to the makers of the original game.

@@ -46,11 +46,12 @@ Never commit directly to `main`. When the user asks for a commit:
 
 1. Branch from an up-to-date `main`. Put one commit in each pull request.
 2. Review the change for bugs and broken rules from this file, and fix what you find. Run `gofmt -l .`, `go vet ./...` and `go test ./...`.
-3. Push the branch and open a pull request with `gh`. Describe the change, what the review found and the test results.
-4. Wait for the checks, then ask the user for approval. Merge only once they have approved that pull request, and never while a check is failing. Approval of a plan or of an earlier pull request doesn't count.
-5. Merge with `gh pr merge --rebase --delete-branch`, then update the local `main`.
+3. If players would notice the change, add it to `CHANGELOG.md` under "Unreleased", in the same commit and in words a player understands. Leave out refactoring, tests, workflows and docs. Update `README.md` too if its controls, tips, teams or commands no longer match.
+4. Push the branch and open a pull request with `gh`. Describe the change, what the review found and the test results.
+5. Wait for the checks, then ask the user for approval. Merge only once they have approved that pull request, and never while a check is failing. Approval of a plan or of an earlier pull request doesn't count.
+6. Merge with `gh pr merge --rebase --delete-branch`, then update the local `main`.
 
-`.github/workflows/build.yml` tests and builds the Windows and web versions for every pull request. It also fails a pull request for unformatted files, less than 95% test coverage of `sim` and `ai` together, or a known vulnerability in code the game uses. `game` has no minimum, because drawing and input need a window. A vulnerability can be published at any time, so that check can fail on an unrelated change: update the dependency, or the Go version in `go.mod`, in a pull request of its own first. A push to `main` also publishes the web version to GitHub Pages, and a `v*` tag creates a public release with the exe.
+`.github/workflows/build.yml` tests and builds the Windows and web versions for every pull request. It also fails a pull request for unformatted files, less than 95% test coverage of `sim` and `ai` together, or a known vulnerability in code the game uses. `game` has no minimum, because drawing and input need a window. A vulnerability can be published at any time, so that check can fail on an unrelated change: update the dependency, or the Go version in `go.mod`, in a pull request of its own first. A push to `main` also publishes the web version to GitHub Pages, and a `v*` tag creates a public release with the exe. Before tagging, move the "Unreleased" entries in `CHANGELOG.md` under a heading with the version and date, in a pull request of its own.
 
 ## Architecture
 
