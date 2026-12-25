@@ -28,7 +28,10 @@
     const go = new Go();
     const { instance } = await WebAssembly.instantiateStreaming(response, go.importObject);
     status.hidden = true;
-    await go.run(instance);
+    const running = go.run(instance);
+    // Ebitengine doesn't take the keyboard focus in a frame, which itch.io uses.
+    document.querySelector("canvas")?.focus();
+    await running;
     // The game runs until the page closes, unless it crashes.
     throw new Error("the game stopped");
   }
