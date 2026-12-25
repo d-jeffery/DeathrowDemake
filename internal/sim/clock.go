@@ -7,6 +7,9 @@ const (
 	RoundTicks = 60 * TicksPerSecond
 	// breakTicks is the pause before every round, for a countdown.
 	breakTicks = 3 * TicksPerSecond
+	// roundHeal is the health that players still in get back between rounds.
+	// Much more than this all but removes knockouts.
+	roundHeal = 10
 )
 
 // tickClock runs the round's clock down by one tick. Call it after everything
@@ -43,11 +46,14 @@ func (m *Match) end(winner int) {
 }
 
 // lineUp puts the players in their starting positions and the disc in the
-// centre. Health and knockouts carry over.
+// centre. Knockouts carry over, and so does health, apart from some recovery.
 func (m *Match) lineUp() {
 	m.Disc = Disc{Pos: Vec{CourtWidth / 2, CourtHeight / 2}, Holder: NoPlayer, thrower: NoPlayer}
 	for i := range m.Players {
 		p := &m.Players[i]
+		if !p.Out {
+			p.Health = min(p.Health+roundHeal, MaxHealth)
+		}
 		*p = Player{
 			Team:   p.Team,
 			Pos:    StartPos(i),

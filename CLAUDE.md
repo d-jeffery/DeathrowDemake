@@ -88,7 +88,7 @@ Rules that span packages:
 
 - `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, hit damage, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
 - The goalkeeper is the last player in the formation who is still in, isn't the human's and doesn't have the disc (`isKeeper`), so someone always covers when the human takes over the goalkeeper. A team's only player left stays outfield.
-- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 goals a match between AI teams and usually no more than one or two knockouts. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
+- AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 goals a match between AI teams and usually no more than one knockout. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
 - `TestNoPlanWinsAlone` in `internal/game` plays human-like bots: one goes for the disc, the other only for opponents, and both shoot Deathrows whenever they have the disc. AI-only matches don't show whether a person could win with one trick, so run it with `-v` after any balance change.
 - Goalkeepers shuffle slowly near their goal on purpose, or almost nothing scores. They run only when covering from further away.
 
@@ -136,7 +136,7 @@ A lunge is a short dash that can't be steered. Touching an opposing carrier knoc
 `internal/sim/clock.go` runs four 60-second rounds with a 3-second break before each one, shown as a 3-2-1 countdown. The round length is our own choice; AI balance was measured on four minutes of play, so check it again after changing the length.
 
 - Play stops the moment the clock reaches zero. A goal on the last tick counts; a shot still in the air doesn't.
-- Each round starts from the formation with the disc in the centre (`lineUp`). Score, health and knockouts carry over. `lineUp` rebuilds each `Player`, so list any new field there if it must survive a round.
+- Each round starts from the formation with the disc in the centre (`lineUp`). Score, health and knockouts carry over, and everyone still in gets `roundHeal` back. `lineUp` rebuilds each `Player`, so list any new field there if it must survive a round.
 - A new match starts in that break too, so a test that steps one must clear `Match.Break` first.
 - `Match.Over` says whether the match has ended. Don't use `Winner` for that: it is also `NoTeam` after a draw.
 
@@ -144,9 +144,10 @@ A lunge is a short dash that can't be steered. Touching an opposing carrier knoc
 
 Tuning is in `internal/sim/combat.go`, with damage, reach and timing per move in `moves`.
 
-- Punches and kicks hit the nearest player in front of the attacker, teammates included. Being hit stuns and interrupts. Only kicks, knockouts and lunges make a carrier drop the disc, which ends their charge. A punched carrier keeps both; the charge pauses during the stun, and letting go of shoot meanwhile fires afterwards. Lunges, Deathrows and overcharging do no damage, and health never recovers.
+- Punches and kicks hit the nearest player in front of the attacker, teammates included. Being hit stuns and interrupts. Only kicks, knockouts and lunges make a carrier drop the disc, which ends their charge. A punched carrier keeps both; the charge pauses during the stun, and letting go of shoot meanwhile fires afterwards. Lunges, Deathrows and overcharging do no damage, and health recovers only between rounds.
 - Players can't overlap: `separate` pushes them apart at the end of each tick.
 - A punch's stun is short enough that a victim who runs at once escapes the next punch. Lengthening it lets one attacker hold anybody until they are knocked out.
+- `roundHeal` is low on purpose. In 16,800 simulated matches per value, 25 cut knockouts between AI teams from 0.9 to 0.04 a match, while 10 leaves 0.3. It also makes Demons easier for human-like bots (22% wins instead of 6%), but shooting only Deathrows stronger (70% instead of 53%).
 - Because carriers keep the disc while being punched, damage is low. At 4 per punch and 9 per kick, AI teams knocked out 4 to 5 players a match. AI carriers who have been hit decide quickly (`hurriedDelay`), or each punch would restart their thinking and they would never pass.
 - After a kick the victim can't be hit until shortly after the stun, or combos would chain without escape.
 - A knocked-out player stays in `Match.Players` with `Out` set, so indices never change. Code that loops over players must skip them; `CanAct` already does.
