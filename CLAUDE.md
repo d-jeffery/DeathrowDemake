@@ -8,7 +8,7 @@ A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/De
 
 **Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match is four timed rounds, or ends early when a whole team is knocked out. There is no blocking, throwing, substitution, menu, art or audio yet.
 
-**Controls:** move with WASD, arrows or left stick. The other buttons depend on possession; Enter or Start begins a new match after one ends:
+**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession; Enter or Start begins a new match after one ends:
 
 | Button | With the disc | Without it |
 |---|---|---|
