@@ -5,7 +5,9 @@
 
 A retro, top-down 2D take on [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), the 2002 Xbox game about a violent, futuristic disc sport. Written in Go with [Ebitengine](https://ebitengine.org).
 
-**[Play it in your browser](https://daniel-jeffery.me/DeathrowDemake/)** with a keyboard or gamepad.
+**[Play it in your browser](https://daniel-jeffery.me/DeathrowDemake/)** with a keyboard or gamepad, or **[play or download it on itch.io](https://slothlikeman.itch.io/deathrow)**. The first link always has the latest changes; itch.io has the numbered releases.
+
+To play on Windows without a browser, download the game from itch.io or get `deathrow.exe` from the [latest release](https://github.com/d-jeffery/DeathrowDemake/releases/latest).
 
 ![A Deathrow shot explodes on a player in front of the hoop](docs/screenshot.png)
 
@@ -37,7 +39,7 @@ Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons d
 
 ## Run it yourself
 
-You need [Go](https://go.dev/dl/) 1.27.5 or later. The game is developed and tested on Windows; other systems may need Ebitengine's [extra packages](https://ebitengine.org/en/documents/install.html).
+To run the game from source, you need [Go](https://go.dev/dl/) 1.27.5 or later; the Windows download above doesn't need it. The game is developed and tested on Windows; other systems may need Ebitengine's [extra packages](https://ebitengine.org/en/documents/install.html).
 
 ```sh
 git clone https://github.com/d-jeffery/DeathrowDemake.git
