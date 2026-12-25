@@ -119,3 +119,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" deathrow.exe --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  itch:
+    # Skipped until the ITCH_GAME variable names the itch.io page, as user/game.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.ITCH_GAME != ''
+    needs: [windows, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: deathrow-windows
+          path: windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+      - name: Install butler, itch.io's upload tool
+        env:
+          VERSION: 15.32.0
+          SHA256: 2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5
+        run: |
+          curl -fsSL -o butler.zip "https://broth.itch.zone/butler/linux-amd64/$VERSION/archive/default"
+          echo "$SHA256  butler.zip" | sha256sum --check
+          unzip -q butler.zip -d butler
+          chmod +x butler/butler
+      - name: Upload
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          GAME: ${{ vars.ITCH_GAME }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::The BUTLER_API_KEY secret is missing."
+            exit 1
+          fi
+          mkdir web
+          tar -xf artifact.tar -C web --exclude=./coverage.json
+          butler/butler push web "$GAME:html5" --userversion "${TAG#v}"
+          butler/butler push windows "$GAME:windows" --userversion "${TAG#v}"
