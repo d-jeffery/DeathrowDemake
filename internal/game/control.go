@@ -79,6 +79,21 @@ func (c *controls) update(m *sim.Match) {
 	}
 }
 
+// buttons is what the human is pressing: play for the match, the rest for the
+// menu and the end of a match. start and back last a single tick per press.
+type buttons struct {
+	play        sim.Input
+	start, back bool
+}
+
+func readButtons() buttons {
+	return buttons{
+		play:  readInput(),
+		start: justPressed(ebiten.StandardGamepadButtonCenterRight, ebiten.KeyEnter),
+		back:  justPressed(ebiten.StandardGamepadButtonCenterLeft, ebiten.KeyEscape, ebiten.KeyBackspace),
+	}
+}
+
 // readInput merges the keyboard and the first gamepad with a standard layout.
 // controls.next works out what the buttons mean.
 func readInput() sim.Input {
@@ -131,13 +146,16 @@ func readInput() sim.Input {
 	return in
 }
 
-// restartPressed reports whether Enter or a gamepad's Start was just pressed.
-func restartPressed() bool {
-	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
-		return true
+// justPressed reports whether any of the keys, or the button on any gamepad, was
+// pressed this tick.
+func justPressed(button ebiten.StandardGamepadButton, keys ...ebiten.Key) bool {
+	for _, k := range keys {
+		if inpututil.IsKeyJustPressed(k) {
+			return true
+		}
 	}
 	for _, id := range ebiten.AppendGamepadIDs(nil) {
-		if inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterRight) {
+		if inpututil.IsStandardGamepadButtonJustPressed(id, button) {
 			return true
 		}
 	}

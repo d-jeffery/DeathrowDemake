@@ -17,12 +17,15 @@ const (
 
 // Game implements ebiten.Game and ebiten.FinalScreenDrawer.
 type Game struct {
+	// menu is open before a match, and nil during one. There is no match while
+	// it is open.
+	menu     *menu
 	match    *sim.Match
 	controls controls
 	camera   camera
 	flashes  [2 * sim.TeamSize]flash
 	blast    blast
-	// seed is the AI seed of the current match.
+	// seed is the AI seed of the current match, or of the next in the menu.
 	seed uint64
 }
 
@@ -42,6 +45,14 @@ type blast struct {
 
 const blastTicks = 20
 
+// NewMenu starts in the menu, with the given teams selected.
+func NewMenu(home, away sim.Team, seed uint64) *Game {
+	ebiten.SetTPS(sim.TicksPerSecond)
+	g := &Game{}
+	g.openMenu(home, away, seed)
+	return g
+}
+
 // New starts a match with the human on the home team. The seed drives the AI.
 func New(home, away sim.Team, seed uint64) *Game {
 	ebiten.SetTPS(sim.TicksPerSecond)
@@ -59,6 +70,10 @@ func (g *Game) start(home, away sim.Team, seed uint64) {
 	g.camera.lookAt(g.match.Disc.Pos)
 }
 
+func (g *Game) openMenu(home, away sim.Team, seed uint64) {
+	*g = Game{menu: newMenu(home, away), seed: seed}
+}
+
 func (g *Game) over() bool { return g.match.Over }
 
 // restart begins a new match between the same teams.
@@ -67,14 +82,24 @@ func (g *Game) restart() {
 }
 
 func (g *Game) Update() error {
-	if g.over() {
-		if restartPressed() {
-			g.restart()
-		}
-		return nil
-	}
-	g.step(readInput())
+	g.update(readButtons())
 	return nil
+}
+
+// update advances whatever is on the screen by one tick.
+func (g *Game) update(in buttons) {
+	switch {
+	case g.menu != nil:
+		if g.menu.update(in) {
+			g.start(g.menu.team(0), g.menu.team(1), g.seed)
+		}
+	case !g.over():
+		g.step(in.play)
+	case in.start:
+		g.restart()
+	case in.back:
+		g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
+	}
 }
 
 // step advances the game by one tick with the given human input.

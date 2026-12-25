@@ -11,7 +11,7 @@ To play on Windows without a browser, download the game from itch.io or get `dea
 
 ![A Deathrow shot explodes on a player in front of the hoop](docs/screenshot.png)
 
-The game is playable but unfinished: players are still plain circles, and there is no menu, sound or multiplayer yet. See the [changelog](CHANGELOG.md) for what's in so far.
+The game is playable but unfinished: players are still plain circles, and there is no sound or multiplayer yet. See the [changelog](CHANGELOG.md) for what's in so far.
 
 ## How to play
 
@@ -28,7 +28,8 @@ Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons d
 | J or Z | A | Pass | Switch to the teammate nearest the disc |
 | K or X | X | Hold to charge, release to shoot | Attack: punch, punch, kick |
 | L or C | Y | – | Lunge |
-| Enter | Start | New match, once one has ended | New match, once one has ended |
+
+In the menu, choose your team and then the opponent with up and down, and confirm with Enter, Start or the pass button. Escape or the gamepad's Back button returns to your team. After a match, Enter or Start begins a rematch, and Escape or Back opens the menu.
 
 ### Tips
 
@@ -47,7 +48,7 @@ cd DeathrowDemake
 go run .
 ```
 
-Choose the teams with `-home` (yours) and `-away`:
+To skip the menu, choose the teams with `-home` (yours) and `-away`:
 
 ```sh
 go run . -home marines -away blackdragons

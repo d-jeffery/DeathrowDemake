@@ -23,7 +23,11 @@ func main() {
 	ebiten.SetWindowSize(game.ScreenWidth*windowScale, game.ScreenHeight*windowScale)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
-	if err := ebiten.RunGame(game.New(*home, *away, rand.Uint64())); err != nil {
+	open := game.NewMenu
+	if flag.NFlag() > 0 {
+		open = game.New // the teams are already chosen
+	}
+	if err := ebiten.RunGame(open(*home, *away, rand.Uint64())); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -34,7 +38,7 @@ func teamFlag(name, key, usage string) *sim.Team {
 	if err != nil {
 		log.Fatal(err)
 	}
-	flag.Func(name, fmt.Sprintf("%s (default %s)", usage, key), func(s string) (err error) {
+	flag.Func(name, fmt.Sprintf("%s, skipping the menu (default %s)", usage, key), func(s string) (err error) {
 		team, err = sim.FindTeam(s)
 		return err
 	})

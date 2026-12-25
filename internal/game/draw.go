@@ -39,6 +39,10 @@ const (
 
 func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(floorColor)
+	if g.menu != nil {
+		g.drawMenu(screen)
+		return
+	}
 	g.drawCourt(screen)
 	g.drawAim(screen)
 	for i := range g.match.Players {
@@ -87,7 +91,7 @@ func (g *Game) drawText(screen *ebiten.Image) {
 func announcement(m *sim.Match) (title, detail string) {
 	switch {
 	case m.Over:
-		return resultText(m), "Press Enter or Start to play again"
+		return resultText(m), "Enter/Start: rematch   Esc/Back: menu"
 	case m.Break > 0:
 		title = fmt.Sprintf("Round %d", m.Round)
 		if m.Round == sim.Rounds {
