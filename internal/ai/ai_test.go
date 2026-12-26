@@ -324,6 +324,7 @@ func TestMatches(t *testing.T) {
 				for seed := range uint64(seeds) {
 					wg.Go(func() {
 						m := sim.NewMatch(home, away)
+						m.First = int(seed % 2)
 						held, last := 0, sim.NoPlayer
 						// Breaks add a few seconds to the rounds.
 						limit := 2 * sim.Rounds * sim.RoundTicks

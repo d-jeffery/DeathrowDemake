@@ -11,6 +11,10 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 - Two players on one computer, against each other or on the same team, with the keyboard and a gamepad or two gamepads; press L, C or Y on the second device in the menu to join
 - A pause screen, to continue the match or go back to the menu: press Enter, Escape, Start or Back, or switch to another window
 
+### Changed
+
+- Chance decides which of two equally fast teams reaches the disc first in round 1; it was always the home team, which gave the away team a small advantage when Demons played Demons
+
 ## [0.2.0] - 2026-12-25
 
 Choose your teams, and face better goalkeepers.

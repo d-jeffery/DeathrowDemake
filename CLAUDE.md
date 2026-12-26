@@ -91,7 +91,7 @@ Rules that span packages:
 - **`Input.Pass`, `Input.Lunge` and `Input.Attack` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
 - **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
 
-- **Player order must not matter.** `Match.Step` moves players in index order, then resolves strikes and lunges once everyone has moved. Resolving contact inside the movement loop once let identical teams split 73 to 23, because team 0 always struck before its target had stepped away. When adding a contact rule, put it after the loop and extend `TestOrderOfPlayersDoesNotMatter`. Equally fast teams tie for the disc at the start of every round, so `tieWinner` alternates; the lower index used to win them all.
+- **Player order must not matter.** `Match.Step` moves players in index order, then resolves strikes and lunges once everyone has moved. Resolving contact inside the movement loop once let identical teams split 73 to 23, because team 0 always struck before its target had stepped away. When adding a contact rule, put it after the loop and extend `TestOrderOfPlayersDoesNotMatter`. Equally fast teams tie for the disc at the start of every round, so `tieWinner` alternates; the lower index used to win them all. Going first costs Demons health, probably because the carrier is attacked at once: with the home team always first in round 1, the away team won 45% of 16,000 Demons mirror matches and the home team 42%. The front end therefore sets `Match.First` from the seed, like a coin toss. Do the same when simulating matches.
 
 ## Teams and AI balance
 

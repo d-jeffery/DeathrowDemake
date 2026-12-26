@@ -121,6 +121,10 @@ type Match struct {
 	Hoops [2]Vec
 	// Score is indexed by team.
 	Score [2]int
+	// First is the team that wins dead heats for the disc in round 1. Going
+	// first is a slight disadvantage between teams that fight a lot, so set it
+	// at random before the match, or one side is always worse off.
+	First int
 	// Round counts from 1 to Rounds.
 	Round int
 	// Clock is how many ticks are left in the round.

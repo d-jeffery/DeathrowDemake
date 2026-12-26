@@ -129,6 +129,19 @@ func TestRestart(t *testing.T) {
 	}
 }
 
+// Neither side may always go first between equally fast teams.
+func TestCoinTossForTheDisc(t *testing.T) {
+	g := New(sim.Teams[2], sim.Teams[2], 7)
+	first := g.match.First
+	if first == New(sim.Teams[2], sim.Teams[2], 8).match.First {
+		t.Error("the seed does not decide who goes first")
+	}
+	g.restart()
+	if g.match.First == first {
+		t.Error("the same team goes first in the rematch")
+	}
+}
+
 func TestLosingDiscWhileChargingDoesNotAttack(t *testing.T) {
 	g := newGame(0)
 	g.give(0)

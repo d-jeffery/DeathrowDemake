@@ -78,8 +78,13 @@ func (g *Game) start(home, away sim.Team, seed uint64) {
 		second:   g.second,
 		seed:     seed,
 	}
+	g.match.First = firstTeam(seed)
 	g.camera.lookAt(g.match.Disc.Pos)
 }
+
+// firstTeam tosses a coin for sim.Match.First. A rematch, whose seed is one
+// higher, starts the other way round.
+func firstTeam(seed uint64) int { return int(seed % 2) }
 
 func (g *Game) openMenu(home, away sim.Team, seed uint64) {
 	*g = Game{menu: newMenu(home, away), second: g.second, seed: seed}
