@@ -19,8 +19,12 @@ const (
 type Game struct {
 	// menu is open before a match, and nil during one. There is no match while
 	// it is open.
-	menu     *menu
-	match    *sim.Match
+	menu  *menu
+	match *sim.Match
+	// paused stops the match until someone resumes it.
+	paused bool
+	// focused is whether the window had the focus on the previous tick.
+	focused  bool
 	controls controls
 	// second is the second person, who joins in the menu.
 	second  second
@@ -97,12 +101,24 @@ func (g *Game) Update() error {
 
 // update advances whatever is on the screen by one tick.
 func (g *Game) update(in buttons) {
+	lostFocus := g.focused && !in.focused
+	g.focused = in.focused
 	switch {
 	case g.menu != nil:
 		g.second = g.second.join(in)
 		if g.menu.update(in) {
 			g.start(g.menu.team(0), g.menu.team(1), g.seed)
 		}
+	case g.paused:
+		g.controls.wait(in.play[:])
+		if in.start {
+			g.paused = false
+		} else if in.back {
+			g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
+		}
+	case !g.over() && (in.start || in.back || lostFocus):
+		g.controls.wait(in.play[:])
+		g.paused = true
 	case !g.over():
 		g.step(in.play[0], in.play[1])
 	case in.start:

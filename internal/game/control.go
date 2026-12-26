@@ -99,6 +99,14 @@ func (c *controls) next(m *sim.Match, people []sim.Input) []sim.Input {
 	return c.inputs
 }
 
+// wait stands in for next while the match is paused. It keeps a shoot button
+// pressed meanwhile from attacking once play resumes.
+func (c *controls) wait(people []sim.Input) {
+	for k := range c.people {
+		c.people[k].shootHeld = people[k].Shoot
+	}
+}
+
 // switchTarget picks the teammate of person k nearest the disc whom nobody
 // controls. It returns their current player if no such teammate can act.
 func (c *controls) switchTarget(m *sim.Match, k int) int {
@@ -191,8 +199,8 @@ type reading struct {
 }
 
 // buttons is what is being pressed: play for the match, one per person, and the
-// rest for the menu and the end of a match. start, back and join last a single
-// tick per press.
+// rest for the menu, pausing and the end of a match. start, back and join last a
+// single tick per press.
 type buttons struct {
 	play        [maxPeople]sim.Input
 	start, back bool
@@ -200,6 +208,8 @@ type buttons struct {
 	join device
 	// gamepads is how many are connected.
 	gamepads int
+	// focused is whether the game's window has the focus.
+	focused bool
 }
 
 // readButtons reads every device. second is the one the second person plays on.
@@ -211,6 +221,7 @@ func readButtons(second device) buttons {
 	b := assign(readings, second)
 	b.start = justPressed(ebiten.StandardGamepadButtonCenterRight, ebiten.KeyEnter)
 	b.back = justPressed(ebiten.StandardGamepadButtonCenterLeft, ebiten.KeyEscape, ebiten.KeyBackspace)
+	b.focused = ebiten.IsFocused()
 	return b
 }
 

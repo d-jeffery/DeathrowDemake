@@ -8,7 +8,7 @@ A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/De
 
 **Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player no human controls. One or two people can play, together or against each other. A match is four timed rounds, or ends early when a whole team is knocked out. A menu before it is for choosing both teams, and for a second person to join. There is no blocking, throwing, substitution, art or audio yet.
 
-**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession; after a match, Enter or Start begins a rematch and Escape or Back opens the menu. In the menu, the lunge button on a second device joins as player 2: against player 1, then together, then out again.
+**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession. Enter, Escape, Start, Back or losing the window's focus pauses a match; then Enter or Start resumes it and Escape or Back opens the menu. After a match, Enter or Start begins a rematch and Escape or Back opens the menu. In the menu, the lunge button on a second device joins as player 2: against player 1, then together, then out again.
 
 | Button | With the disc | Without it |
 |---|---|---|
@@ -87,7 +87,7 @@ Rules that span packages:
 - **Court versus screen coordinates.** The sim only knows court coordinates. Only `camera` converts them to screen pixels, rounding to whole pixels.
 - **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` asks the AI for everyone's input, then replaces that of each `person`'s player. When a teammate gains the disc, whoever passed it takes over, or else the person whose player is nearest, so AI players on a human's team never pass or shoot. Two people never control the same player; someone whose team has no free player left has `sim.NoPlayer`.
 - **One device per person.** `assign` gives the second person their device, and the first person the keyboard and the first other gamepad, so one person can use either. Gamepad numbers can change on reconnecting; `replaceLost` handles that.
-- **Either a menu or a match.** `Game.menu` is nil during a match, and `Game.match` is nil in the menu. `Game.update` takes the pressed `buttons` as data, so tests can go through menus and matches without a window. Input rules go in `menu.go` and drawing in `menu_draw.go`.
+- **Either a menu or a match.** `Game.menu` is nil during a match, and `Game.match` is nil in the menu. While `Game.paused` is set the match isn't stepped, so anything that advances per tick belongs in `Game.step`. `Game.update` takes the pressed `buttons` as data, so tests can go through menus and matches without a window. Input rules go in `menu.go` and drawing in `menu_draw.go`.
 - **`Input.Pass`, `Input.Lunge` and `Input.Attack` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
 - **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
 
