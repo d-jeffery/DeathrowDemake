@@ -31,11 +31,15 @@ func playing() *Game {
 func TestPauseStopsEverything(t *testing.T) {
 	countdown := New(sim.Teams[1], sim.Teams[3], 7)
 	for name, g := range map[string]*Game{"play": playing(), "countdown": countdown} {
-		for button, press := range map[string]buttons{"start": pressStart, "back": pressBack} {
+		for button, press := range map[string]buttons{
+			"start":                pressStart,
+			"back":                 pressBack,
+			"gamepad disconnected": {lostGamepad: true},
+		} {
 			before := g.snapshot()
 			g.update(press)
-			if !g.paused || g.menu != nil {
-				t.Fatalf("%s: %s did not pause", name, button)
+			if !g.paused || g.menu != nil || g.lostGamepad != press.lostGamepad {
+				t.Fatalf("%s: wrong pause state after %s", name, button)
 			}
 			for range 100 {
 				tap(g, buttons{play: [maxPeople]sim.Input{{Move: sim.Vec{Y: 1}, Pass: true, Lunge: true, Shoot: true}}})
@@ -167,5 +171,39 @@ func TestLosingFocusPauses(t *testing.T) {
 	g.update(buttons{})
 	if g.paused {
 		t.Error("paused in the menu")
+	}
+}
+
+func TestFirstPersonsGamepad(t *testing.T) {
+	g := playing()
+	keys := reading{keyboard, sim.Input{Shoot: true}}
+	pad := reading{gamepad(0), sim.Input{}}
+	spare := reading{gamepad(1), sim.Input{Pass: true}}
+	g.update(assign([]reading{keys, pad, spare}, noDevice))
+	if g.firstPad != noDevice {
+		t.Error("using the keyboard or a spare gamepad counted as using the first gamepad")
+	}
+	pad.in.Move.X = 1
+	g.update(assign([]reading{pad}, noDevice))
+	pad.in.Move.X = 0
+	g.update(assign([]reading{pad}, noDevice))
+	if g.firstPad != pad.device {
+		t.Error("forgot the gamepad as soon as the stick was let go")
+	}
+	g.update(assign([]reading{{device: spare.device}}, noDevice))
+	if g.firstPad != noDevice {
+		t.Error("an unused replacement counted as playing")
+	}
+
+	g = newGameForTwo(0)
+	g.second.device = spare.device
+	g.update(assign([]reading{pad, spare}, g.second.device))
+	if g.firstPad != noDevice {
+		t.Error("the second person's input counted as the first person's")
+	}
+	g = newGameForTwo(0)
+	g.update(assign([]reading{keys, pad}, g.second.device))
+	if g.firstPad != pad.device {
+		t.Error("the second person has the keyboard, so the first needs the gamepad")
 	}
 }
