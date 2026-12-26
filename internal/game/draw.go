@@ -83,6 +83,9 @@ const (
 func (g *Game) drawText(screen *ebiten.Image) {
 	m := g.match
 	title, detail := announcement(m)
+	if g.paused {
+		title, detail = "Paused", pauseHelp
+	}
 	if title != "" {
 		// Drawn before any text, so that shapes and text each stay in one batch.
 		width := float32(max(panelMinWidth, glyphWidth*(max(len(title), len(detail))+3)))
@@ -96,6 +99,8 @@ func (g *Game) drawText(screen *ebiten.Image) {
 	printCentred(screen, title, panelY+2)
 	printCentred(screen, detail, panelY+16)
 }
+
+const pauseHelp = "Enter/Start: resume   Esc/Back: menu"
 
 // announcement returns the two lines to show over the court between rounds and
 // after the match. They are empty during play.

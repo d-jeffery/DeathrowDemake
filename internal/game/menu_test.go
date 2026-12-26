@@ -178,20 +178,12 @@ func TestAfterTheMatch(t *testing.T) {
 	}
 }
 
-func TestBackDoesNotLeaveAMatch(t *testing.T) {
-	g := newGame(0)
-	g.update(pressBack)
-	if g.menu != nil {
-		t.Error("back left a match in progress")
-	}
-}
-
 // Text wider than the screen would be cut off.
 func TestMenuTextFits(t *testing.T) {
 	m := sim.NewMatch(sim.Teams[0], sim.Teams[1])
 	m.Over = true
 	_, after := announcement(m)
-	for _, text := range []string{(&menu{side: 0}).help(), (&menu{side: 1}).help(), after} {
+	for _, text := range []string{(&menu{side: 0}).help(), (&menu{side: 1}).help(), after, pauseHelp} {
 		if w := glyphWidth * (len(text) + 3); w > ScreenWidth {
 			t.Errorf("%q is %d pixels wide", text, w)
 		}

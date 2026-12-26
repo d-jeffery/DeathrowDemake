@@ -29,7 +29,9 @@ Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons d
 | K or X | X | Hold to charge, release to shoot | Attack: punch, punch, kick |
 | L or C | Y | – | Lunge |
 
-In the menu, choose your team and then the opponent with up and down, and confirm with Enter, Start or the pass button. Escape or the gamepad's Back button returns to your team. After a match, Enter or Start begins a rematch, and Escape or Back opens the menu.
+In the menu, choose your team and then the opponent with up and down, and confirm with Enter, Start or the pass button. Escape or the gamepad's Back button returns to your team. During a match, Enter, Escape, Start or Back pauses, and so does switching to another window. Enter or Start then resumes, and Escape or Back opens the menu. A shot you were charging fires on resuming unless you hold shoot again.
+
+After a match, Enter or Start begins a rematch, and Escape or Back opens the menu.
 
 ### Two players
 

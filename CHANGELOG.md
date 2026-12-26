@@ -9,6 +9,7 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 ### Added
 
 - Two players on one computer, against each other or on the same team, with the keyboard and a gamepad or two gamepads; press L, C or Y on the second device in the menu to join
+- A pause screen, to continue the match or go back to the menu: press Enter, Escape, Start or Back, or switch to another window
 
 ## [0.2.0] - 2026-12-25
 
