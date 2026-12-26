@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A retro demake of the 2002 Xbox game [Deathrow](https://en.wikipedia.org/wiki/Deathrow_(video_game)), a futuristic full-contact disc sport, as a simplified top-down 2D game in Go with [Ebitengine](https://ebitengine.org) v2.
 
-**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player but the human's. A match is four timed rounds, or ends early when a whole team is knocked out. A menu before it lets the human choose both teams. There is no blocking, throwing, substitution, art or audio yet.
+**Status:** two teams of four on a scrolling court, with disc pickup, passing, charged shots, goals, steals, punches, kicks, health and AI for every player no human controls. One or two people can play, together or against each other. A match is four timed rounds, or ends early when a whole team is knocked out. A menu before it is for choosing both teams, and for a second person to join. There is no blocking, throwing, substitution, art or audio yet.
 
-**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession; after a match, Enter or Start begins a rematch and Escape or Back opens the menu:
+**Controls:** move with WASD, arrows, left stick or D-pad. The other buttons depend on possession; after a match, Enter or Start begins a rematch and Escape or Back opens the menu. In the menu, the lunge button on a second device joins as player 2: against player 1, then together, then out again.
 
 | Button | With the disc | Without it |
 |---|---|---|
@@ -83,9 +83,10 @@ The itch.io upload needs two GitHub settings: the variable `ITCH_GAME` (`user/ga
 Rules that span packages:
 
 - **Fixed tick.** Each `Game.Update` calls `Match.Step` once, at `sim.TicksPerSecond` (60). Express durations in ticks, never wall-clock time.
-- **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and AI all produce that same type; this is what lets local players take over AI-controlled team members. Single-player with AI comes first, then local multiplayer. Online play is not planned.
+- **Input is data.** `Match.Step` takes one `sim.Input` per player, by index. Keyboard, gamepad and AI all produce that same type; this is what lets local players take over AI-controlled team members. Online play is not planned.
 - **Court versus screen coordinates.** The sim only knows court coordinates. Only `camera` converts them to screen pixels, rounding to whole pixels.
-- **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` asks the AI for everyone's input, then replaces the controlled player's. Control jumps to any teammate who gains the disc, so AI players on the human's team never pass or shoot.
+- **Who controls whom is a front-end matter.** The sim has no notion of a human player. `controls` in `internal/game/control.go` asks the AI for everyone's input, then replaces that of each `person`'s player. When a teammate gains the disc, whoever passed it takes over, or else the person whose player is nearest, so AI players on a human's team never pass or shoot. Two people never control the same player; someone whose team has no free player left has `sim.NoPlayer`.
+- **One device per person.** `assign` gives the second person their device, and the first person the keyboard and the first other gamepad, so one person can use either. Gamepad numbers can change on reconnecting; `replaceLost` handles that.
 - **Either a menu or a match.** `Game.menu` is nil during a match, and `Game.match` is nil in the menu. `Game.update` takes the pressed `buttons` as data, so tests can go through menus and matches without a window. Input rules go in `menu.go` and drawing in `menu_draw.go`.
 - **`Input.Pass`, `Input.Lunge` and `Input.Attack` are one-tick presses, `Input.Shoot` is held.** Releasing `Shoot` fires. A held `Pass` would pass again as soon as control moved to the receiver.
 - **AI randomness comes only from `Brain`'s seed,** so the same seed replays the same match.
@@ -95,7 +96,7 @@ Rules that span packages:
 ## Teams and AI balance
 
 - `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, hit damage, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
-- The goalkeeper is the last player in the formation who is still in, isn't the human's and doesn't have the disc (`isKeeper`), so someone always covers when the human takes over the goalkeeper. A team's only player left stays outfield.
+- The goalkeeper is the last player in the formation who is still in, isn't controlled by a human and doesn't have the disc (`isKeeper`), so someone always covers when a human takes over the goalkeeper. A team's only player left stays outfield.
 - AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 goals a match between AI teams and usually no more than one knockout. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
 - The bots in `internal/game/bots_test.go` stand in for people, each with one simple plan (`allBots`). AI-only matches don't show whether a person could win with one trick, so `TestNoPlanWinsAlone` limits how often some of those plans win, and `TestCasualPlayer` checks that someone new to the game isn't hopeless. Both use few matches.
 - To judge a balance change, run the full playtest before and after it, then compare with `git diff`: `PLAYTEST_MATCHES=300 go test ./internal/game -run 'TestPlaytest$' -count=1 -v`. It takes about a minute on 24 threads and rewrites `docs/playtest-results.md`; commit the new results with the change. With 300 matches a result can be off by about 6 percentage points. The same code always gives the same results. `docs/playtest.md` is the 0.1.0 baseline and explains the numbers.

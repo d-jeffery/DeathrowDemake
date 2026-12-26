@@ -4,8 +4,8 @@ package game
 
 import (
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"deathrowdemake/internal/ai"
 	"deathrowdemake/internal/sim"
 )
 
@@ -22,9 +22,11 @@ type Game struct {
 	menu     *menu
 	match    *sim.Match
 	controls controls
-	camera   camera
-	flashes  [2 * sim.TeamSize]flash
-	blast    blast
+	// second is the second person, who joins in the menu.
+	second  second
+	camera  camera
+	flashes [2 * sim.TeamSize]flash
+	blast   blast
 	// seed is the AI seed of the current match, or of the next in the menu.
 	seed uint64
 }
@@ -53,7 +55,7 @@ func NewMenu(home, away sim.Team, seed uint64) *Game {
 	return g
 }
 
-// New starts a match with the human on the home team. The seed drives the AI.
+// New starts a match with one person, on the home team. The seed drives the AI.
 func New(home, away sim.Team, seed uint64) *Game {
 	ebiten.SetTPS(sim.TicksPerSecond)
 	g := &Game{}
@@ -62,16 +64,21 @@ func New(home, away sim.Team, seed uint64) *Game {
 }
 
 func (g *Game) start(home, away sim.Team, seed uint64) {
+	teams := []int{0} // the first person always plays at home
+	if g.second.joined() {
+		teams = append(teams, g.second.team)
+	}
 	*g = Game{
 		match:    sim.NewMatch(home, away),
-		controls: controls{brain: ai.New(seed)},
+		controls: newControls(seed, teams...),
+		second:   g.second,
 		seed:     seed,
 	}
 	g.camera.lookAt(g.match.Disc.Pos)
 }
 
 func (g *Game) openMenu(home, away sim.Team, seed uint64) {
-	*g = Game{menu: newMenu(home, away), seed: seed}
+	*g = Game{menu: newMenu(home, away), second: g.second, seed: seed}
 }
 
 func (g *Game) over() bool { return g.match.Over }
@@ -82,7 +89,9 @@ func (g *Game) restart() {
 }
 
 func (g *Game) Update() error {
-	g.update(readButtons())
+	g.second.device = replaceLost(g.second.device,
+		standardGamepads(ebiten.AppendGamepadIDs(nil)), standardGamepads(inpututil.AppendJustConnectedGamepadIDs(nil)))
+	g.update(readButtons(g.second.device))
 	return nil
 }
 
@@ -90,11 +99,12 @@ func (g *Game) Update() error {
 func (g *Game) update(in buttons) {
 	switch {
 	case g.menu != nil:
+		g.second = g.second.join(in)
 		if g.menu.update(in) {
 			g.start(g.menu.team(0), g.menu.team(1), g.seed)
 		}
 	case !g.over():
-		g.step(in.play)
+		g.step(in.play[0], in.play[1])
 	case in.start:
 		g.restart()
 	case in.back:
@@ -102,9 +112,9 @@ func (g *Game) update(in buttons) {
 	}
 }
 
-// step advances the game by one tick with the given human input.
-func (g *Game) step(human sim.Input) {
-	g.match.Step(g.controls.next(g.match, human))
+// step advances the game by one tick with an input for each person.
+func (g *Game) step(people ...sim.Input) {
+	g.match.Step(g.controls.next(g.match, people))
 	g.controls.update(g.match)
 	g.camera.follow(g.match.Disc.Pos)
 	g.blast.ticks = max(0, g.blast.ticks-1)

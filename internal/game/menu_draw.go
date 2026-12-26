@@ -43,13 +43,10 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 		}
 	}
 
-	printCentred(screen, "DEATHROW DEMAKE", 10)
+	printCentred(screen, "DEATHROW DEMAKE", 4)
+	printCentred(screen, g.second.help(), 20)
 	for side, x := range menuColumns {
-		title := "Your team"
-		if side != humanTeam {
-			title = "Opponent"
-		}
-		ebitenutil.DebugPrintAt(screen, title, x+4, menuTeamsY-20)
+		ebitenutil.DebugPrintAt(screen, g.second.titles()[side], x+4, menuTeamsY-20)
 		for i, t := range sim.Teams {
 			ebitenutil.DebugPrintAt(screen, t.Name, x+4, menuTeamsY+menuRowHeight*i)
 		}
@@ -66,6 +63,28 @@ func (m *menu) help() string {
 		return "Up/Down: team   Enter/Start: next"
 	}
 	return "Up/Down: team   Enter/Start: play   Esc: back"
+}
+
+// titles names the two sides.
+func (s second) titles() [2]string {
+	switch {
+	case !s.joined():
+		return [2]string{"Your team", "Opponent"}
+	case s.team == 0:
+		return [2]string{"Players 1 and 2", "Opponent"}
+	}
+	return [2]string{"Player 1", "Player 2"}
+}
+
+// help says how a second person joins, or what their next press does.
+func (s second) help() string {
+	switch {
+	case !s.joined():
+		return "Two players? Press L or Y on the second device"
+	case s.team == 0:
+		return "Playing together   Player 2, L or Y: leave"
+	}
+	return "Against each other   Player 2, L or Y: team up"
 }
 
 type menuStat struct {

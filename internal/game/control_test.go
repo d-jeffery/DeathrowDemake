@@ -28,8 +28,8 @@ func TestControlFollowsPass(t *testing.T) {
 	g := newGame(0, 1)
 	g.give(0)
 	g.step(sim.Input{Pass: true})
-	if g.match.Disc.State != sim.DiscPass || g.controls.player != 0 {
-		t.Fatalf("state = %v, controlled = %d; want a pass, still controlling 0", g.match.Disc.State, g.controls.player)
+	if g.match.Disc.State != sim.DiscPass || g.controls.people[0].player != 0 {
+		t.Fatalf("state = %v, controlled = %d; want a pass, still controlling 0", g.match.Disc.State, g.controls.people[0].player)
 	}
 	for range 2 * sim.TicksPerSecond {
 		g.step(sim.Input{})
@@ -37,8 +37,8 @@ func TestControlFollowsPass(t *testing.T) {
 			break
 		}
 	}
-	if g.match.Disc.Holder != 1 || g.controls.player != 1 {
-		t.Errorf("holder = %d, controlled = %d; want 1 and 1", g.match.Disc.Holder, g.controls.player)
+	if g.match.Disc.Holder != 1 || g.controls.people[0].player != 1 {
+		t.Errorf("holder = %d, controlled = %d; want 1 and 1", g.match.Disc.Holder, g.controls.people[0].player)
 	}
 }
 
@@ -46,8 +46,8 @@ func TestOpponentDoesNotTakeControl(t *testing.T) {
 	g := newGame(0, sim.TeamSize)
 	g.give(sim.TeamSize)
 	g.step(sim.Input{})
-	if g.controls.player != 0 {
-		t.Errorf("controlled = %d, want 0", g.controls.player)
+	if g.controls.people[0].player != 0 {
+		t.Errorf("controlled = %d, want 0", g.controls.people[0].player)
 	}
 }
 
@@ -55,21 +55,21 @@ func TestPassButtonSwitchesPlayer(t *testing.T) {
 	g := newGame(0, 1, 2, 3)
 	g.match.Disc.Pos = sim.Vec{X: 200, Y: 330} // nearest to 2, then 3
 	g.step(sim.Input{Pass: true})
-	if g.controls.player != 2 {
-		t.Fatalf("controlled = %d, want 2", g.controls.player)
+	if g.controls.people[0].player != 2 {
+		t.Fatalf("controlled = %d, want 2", g.controls.people[0].player)
 	}
 
 	g = newGame(0, 1, 3)
 	g.match.Disc.Pos = sim.Vec{X: 200, Y: 330}
 	g.step(sim.Input{Pass: true})
-	if g.controls.player != 3 {
-		t.Errorf("controlled = %d, want 3 while 2 is stunned", g.controls.player)
+	if g.controls.people[0].player != 3 {
+		t.Errorf("controlled = %d, want 3 while 2 is stunned", g.controls.people[0].player)
 	}
 
 	g = newGame(0)
 	g.step(sim.Input{Pass: true})
-	if g.controls.player != 0 {
-		t.Errorf("controlled = %d, want 0 with nobody to switch to", g.controls.player)
+	if g.controls.people[0].player != 0 {
+		t.Errorf("controlled = %d, want 0 with nobody to switch to", g.controls.people[0].player)
 	}
 }
 
@@ -103,15 +103,15 @@ func TestKnockoutMovesControl(t *testing.T) {
 	g := newGame(0, 2)
 	g.match.Players[0].Out = true
 	g.step(sim.Input{})
-	if g.controls.player != 2 {
-		t.Errorf("controlled = %d, want 2, who can act", g.controls.player)
+	if g.controls.people[0].player != 2 {
+		t.Errorf("controlled = %d, want 2, who can act", g.controls.people[0].player)
 	}
 
 	g = newGame(0)
 	g.match.Players[0].Out = true
 	g.step(sim.Input{})
-	if g.controls.player == 0 || g.controls.player >= sim.TeamSize {
-		t.Errorf("controlled = %d, want a teammate even if stunned", g.controls.player)
+	if g.controls.people[0].player == 0 || g.controls.people[0].player >= sim.TeamSize {
+		t.Errorf("controlled = %d, want a teammate even if stunned", g.controls.people[0].player)
 	}
 }
 
