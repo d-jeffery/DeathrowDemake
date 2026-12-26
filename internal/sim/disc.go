@@ -13,7 +13,7 @@ const (
 	Overcharge = 105
 
 	overchargeStun = 90
-	deathrowStun   = 180
+	deathrowStun   = 120
 	// recatchDelay stops the thrower from catching their own throw.
 	recatchDelay = 15
 )

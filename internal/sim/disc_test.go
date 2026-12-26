@@ -157,9 +157,21 @@ func TestShotCharge(t *testing.T) {
 
 func TestChargingSlowsCarrier(t *testing.T) {
 	m := setup(Player{Pos: Vec{300, 100}, Facing: right})
-	steps(m, 10, Input{Move: right, Shoot: true})
-	if got, want := m.Players[0].Pos.X, 300+10*average.RunSpeed()*chargingSpeed; math.Abs(got-want) > 1e-9 {
-		t.Errorf("x = %v, want %v", got, want)
+	p := &m.Players[0]
+	for tick := range FullCharge {
+		want := average.RunSpeed() * 0.5
+		if tick >= 30 {
+			want = average.RunSpeed() * 0.2
+		}
+		x := p.Pos.X
+		steps(m, 1, Input{Move: right, Shoot: true})
+		if got := p.Pos.X - x; math.Abs(got-want) > 1e-9 {
+			t.Fatalf("moved %v in tick %d of the charge, want %v", got, tick, want)
+		}
+	}
+	steps(m, 1, Input{Move: left, Shoot: true})
+	if p.Facing != left {
+		t.Error("could not turn to aim late in the charge")
 	}
 }
 
