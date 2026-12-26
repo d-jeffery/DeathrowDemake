@@ -3,7 +3,7 @@
 Written by `TestPlaytest`; don't edit by hand. [playtest.md](playtest.md) explains the bots and how to read the numbers.
 
 - **Date:** 25 December 2026
-- **Version:** v0.1.0-11-g6d53eaf with uncommitted changes
+- **Version:** v0.2.0-2-g61da3e6
 - **Matches:** 300 per pairing and home side, 19200 in total
 
 ## Bots against the AI
