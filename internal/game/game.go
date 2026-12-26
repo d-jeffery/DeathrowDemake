@@ -23,9 +23,13 @@ type Game struct {
 	match *sim.Match
 	// paused stops the match until someone resumes it.
 	paused bool
+	// lostGamepad says whether a disconnection caused the pause.
+	lostGamepad bool
 	// focused is whether the window had the focus on the previous tick.
 	focused  bool
 	controls controls
+	// firstPad is the gamepad the first person is playing on, if any.
+	firstPad device
 	// second is the second person, who joins in the menu.
 	second  second
 	camera  camera
@@ -93,9 +97,14 @@ func (g *Game) restart() {
 }
 
 func (g *Game) Update() error {
-	g.second.device = replaceLost(g.second.device,
-		standardGamepads(ebiten.AppendGamepadIDs(nil)), standardGamepads(inpututil.AppendJustConnectedGamepadIDs(nil)))
-	g.update(readButtons(g.second.device))
+	// Check the old numbers before a newly connected gamepad can take over.
+	lost := g.firstPad.disconnected() || g.second.device.disconnected()
+	pads := standardGamepads(ebiten.AppendGamepadIDs(nil))
+	added := standardGamepads(inpututil.AppendJustConnectedGamepadIDs(nil))
+	g.second.device = replaceLost(g.second.device, pads, added)
+	in := readButtons(g.second.device, pads)
+	in.lostGamepad = lost
+	g.update(in)
 	return nil
 }
 
@@ -112,19 +121,27 @@ func (g *Game) update(in buttons) {
 	case g.paused:
 		g.controls.wait(in.play[:])
 		if in.start {
-			g.paused = false
+			g.paused, g.lostGamepad = false, false
 		} else if in.back {
 			g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
 		}
-	case !g.over() && (in.start || in.back || lostFocus):
+	case !g.over() && (in.start || in.back || lostFocus || in.lostGamepad):
 		g.controls.wait(in.play[:])
-		g.paused = true
+		g.paused, g.lostGamepad = true, in.lostGamepad
 	case !g.over():
 		g.step(in.play[0], in.play[1])
 	case in.start:
 		g.restart()
 	case in.back:
 		g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
+	}
+
+	// Remember use until the assigned gamepad changes. If the second person
+	// has the keyboard, the first needs the gamepad from the start.
+	if in.usedPad || g.second.device == keyboard {
+		g.firstPad = in.pad
+	} else if in.pad != g.firstPad {
+		g.firstPad = noDevice
 	}
 }
 

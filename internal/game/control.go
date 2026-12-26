@@ -192,6 +192,10 @@ const (
 
 func gamepad(id ebiten.GamepadID) device { return firstGamepad + device(id) }
 
+func (d device) disconnected() bool {
+	return d >= firstGamepad && inpututil.IsGamepadJustDisconnected(ebiten.GamepadID(d-firstGamepad))
+}
+
 // reading is what is pressed on one device.
 type reading struct {
 	device device
@@ -208,19 +212,33 @@ type buttons struct {
 	join device
 	// gamepads is how many are connected.
 	gamepads int
+	// pad is the first person's gamepad, and usedPad says if they used it this tick.
+	pad     device
+	usedPad bool
+	// lostGamepad is true only on the tick a gamepad in use disconnects.
+	lostGamepad bool
 	// focused is whether the game's window has the focus.
 	focused bool
 }
 
 // readButtons reads every device. second is the one the second person plays on.
-func readButtons(second device) buttons {
+func readButtons(second device, pads []ebiten.GamepadID) buttons {
 	readings := []reading{{keyboard, readKeyboard()}}
-	for _, id := range standardGamepads(ebiten.AppendGamepadIDs(nil)) {
+	for _, id := range pads {
 		readings = append(readings, reading{gamepad(id), readGamepad(id)})
 	}
 	b := assign(readings, second)
-	b.start = justPressed(ebiten.StandardGamepadButtonCenterRight, ebiten.KeyEnter)
-	b.back = justPressed(ebiten.StandardGamepadButtonCenterLeft, ebiten.KeyEscape, ebiten.KeyBackspace)
+	b.start = inpututil.IsKeyJustPressed(ebiten.KeyEnter)
+	b.back = inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace)
+	for _, id := range pads {
+		start := inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterRight)
+		back := inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterLeft)
+		b.start = b.start || start
+		b.back = b.back || back
+		if gamepad(id) == b.pad && (start || back) {
+			b.usedPad = true
+		}
+	}
 	b.focused = ebiten.IsFocused()
 	return b
 }
@@ -229,7 +247,6 @@ func readButtons(second device) buttons {
 // keyboard and the first gamepad, unless the second has it.
 func assign(readings []reading, second device) buttons {
 	var b buttons
-	hasGamepad := false
 	for _, r := range readings {
 		if r.in.Lunge {
 			b.join = r.device
@@ -242,8 +259,9 @@ func assign(readings []reading, second device) buttons {
 			b.play[1] = r.in
 		case r.device == keyboard:
 			b.play[0] = merge(b.play[0], r.in)
-		case !hasGamepad:
-			hasGamepad = true
+		case b.pad == noDevice:
+			b.pad = r.device
+			b.usedPad = r.in != (sim.Input{})
 			b.play[0] = merge(b.play[0], r.in)
 		}
 	}
@@ -327,22 +345,6 @@ func readGamepad(id ebiten.GamepadID) sim.Input {
 	in.Shoot = ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonRightLeft)
 	in.Lunge = inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightTop)
 	return in
-}
-
-// justPressed reports whether any of the keys, or the button on any gamepad, was
-// pressed this tick.
-func justPressed(button ebiten.StandardGamepadButton, keys ...ebiten.Key) bool {
-	for _, k := range keys {
-		if inpututil.IsKeyJustPressed(k) {
-			return true
-		}
-	}
-	for _, id := range ebiten.AppendGamepadIDs(nil) {
-		if inpututil.IsStandardGamepadButtonJustPressed(id, button) {
-			return true
-		}
-	}
-	return false
 }
 
 func anyPressed(keys ...ebiten.Key) bool {
