@@ -31,11 +31,15 @@ func playing() *Game {
 func TestPauseStopsEverything(t *testing.T) {
 	countdown := New(sim.Teams[1], sim.Teams[3], 7)
 	for name, g := range map[string]*Game{"play": playing(), "countdown": countdown} {
-		for button, press := range map[string]buttons{"start": pressStart, "back": pressBack} {
+		for button, press := range map[string]buttons{
+			"start":                pressStart,
+			"back":                 pressBack,
+			"gamepad disconnected": {lostGamepad: true},
+		} {
 			before := g.snapshot()
 			g.update(press)
-			if !g.paused || g.menu != nil {
-				t.Fatalf("%s: %s did not pause", name, button)
+			if !g.paused || g.menu != nil || g.lostGamepad != press.lostGamepad {
+				t.Fatalf("%s: wrong pause state after %s", name, button)
 			}
 			for range 100 {
 				tap(g, buttons{play: [maxPeople]sim.Input{{Move: sim.Vec{Y: 1}, Pass: true, Lunge: true, Shoot: true}}})
@@ -195,5 +199,83 @@ func TestBlockAndPause(t *testing.T) {
 	g.update(held)
 	if g.paused || !g.match.Players[0].Blocking {
 		t.Error("a block held all through the pause ended")
+	}
+}
+
+func TestFirstPersonsGamepad(t *testing.T) {
+	g := playing()
+	keys := reading{device: keyboard, in: sim.Input{Shoot: true}}
+	pad := reading{device: gamepad(0)}
+	spare := reading{device: gamepad(1), in: sim.Input{Pass: true}}
+	g.update(assign([]reading{keys, pad, spare}, noDevice))
+	if g.firstPad != noDevice {
+		t.Error("using the keyboard or a spare gamepad counted as using the first gamepad")
+	}
+	pad.in.Move.X = 1
+	g.update(assign([]reading{pad}, noDevice))
+	pad.in.Move.X = 0
+	g.update(assign([]reading{pad}, noDevice))
+	if g.firstPad != pad.device {
+		t.Error("forgot the gamepad as soon as the stick was let go")
+	}
+	g.update(assign([]reading{{device: spare.device}}, noDevice))
+	if g.firstPad != noDevice {
+		t.Error("an unused replacement counted as playing")
+	}
+
+	g = newGameForTwo(0)
+	g.second.device = spare.device
+	g.update(assign([]reading{pad, spare}, g.second.device))
+	if g.firstPad != noDevice {
+		t.Error("the second person's input counted as the first person's")
+	}
+	g = newGameForTwo(0)
+	g.update(assign([]reading{keys, pad}, g.second.device))
+	if g.firstPad != pad.device {
+		t.Error("the second person has the keyboard, so the first needs the gamepad")
+	}
+}
+
+func TestGamepadLostWhilePaused(t *testing.T) {
+	for name, pause := range map[string]buttons{
+		"manual":     {focused: true, back: true},
+		"focus loss": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := playing()
+			g.update(buttons{focused: true})
+			g.update(pause)
+			if !g.paused || g.lostGamepad {
+				t.Fatal("expected an ordinary pause")
+			}
+			clock := g.match.Clock
+			g.update(buttons{focused: pause.focused, lostGamepad: true})
+			if !g.paused || !g.lostGamepad {
+				t.Fatal("the pause did not report the disconnection")
+			}
+			for range 3 {
+				g.update(buttons{focused: true})
+			}
+			if !g.paused || !g.lostGamepad || g.match.Clock != clock {
+				t.Fatal("the pause or its reason did not last")
+			}
+			g.update(buttons{focused: true, start: true})
+			if g.paused || g.lostGamepad || g.match.Clock != clock {
+				t.Fatal("resume should clear the pause and its reason without stepping")
+			}
+			g.update(buttons{focused: true})
+			if g.match.Clock != clock-1 {
+				t.Error("play did not resume on the next tick")
+			}
+		})
+	}
+}
+
+func TestGamepadLostOnResume(t *testing.T) {
+	g := playing()
+	g.update(pressBack)
+	g.update(buttons{start: true, lostGamepad: true})
+	if g.paused || g.lostGamepad {
+		t.Error("start should resume even if a gamepad disconnects on the same tick")
 	}
 }

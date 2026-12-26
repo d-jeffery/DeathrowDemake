@@ -85,6 +85,9 @@ func (g *Game) drawText(screen *ebiten.Image) {
 	title, detail := announcement(m)
 	if g.paused {
 		title, detail = "Paused", pauseHelp
+		if g.lostGamepad {
+			title = "Paused (gamepad disconnected)"
+		}
 	}
 	if title != "" {
 		// Drawn before any text, so that shapes and text each stay in one batch.
