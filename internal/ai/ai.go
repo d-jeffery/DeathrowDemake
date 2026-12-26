@@ -101,16 +101,23 @@ func New(seed uint64) *Brain {
 	return &Brain{rng: rand.New(rand.NewPCG(seed, 0))}
 }
 
-// Inputs fills in[i] for every player except human, which may be
-// sim.NoPlayer. in must have one element per player.
-func (b *Brain) Inputs(m *sim.Match, human int, in []sim.Input) {
+// people says which players humans control.
+type people [2 * sim.TeamSize]bool
+
+// Inputs fills in[i] for every player except those in humans. in must have one
+// element per player.
+func (b *Brain) Inputs(m *sim.Match, humans []int, in []sim.Input) {
+	var human people
+	for _, i := range humans {
+		human[i] = true
+	}
 	for i := range m.Players {
 		in[i] = sim.Input{}
 		b.feel(m, i)
 		p := &m.Players[i]
-		if i == human || !p.CanAct() {
+		if human[i] || !p.CanAct() {
 			// A carrier punched while charging goes on with the same shot.
-			if i == human || m.Disc.Holder != i || p.Charge == 0 {
+			if human[i] || m.Disc.Holder != i || p.Charge == 0 {
 				b.minds[i] = mind{}
 			}
 			continue
@@ -154,7 +161,7 @@ func (b *Brain) feel(m *sim.Match, i int) {
 	}
 }
 
-func (b *Brain) play(m *sim.Match, human, i int) sim.Input {
+func (b *Brain) play(m *sim.Match, human people, i int) sim.Input {
 	md := &b.minds[i]
 	p := &m.Players[i]
 	team := m.Teams[p.Team]
@@ -193,7 +200,7 @@ func (b *Brain) play(m *sim.Match, human, i int) sim.Input {
 }
 
 // decide picks the role of a player without the disc.
-func (b *Brain) decide(m *sim.Match, human, i int) {
+func (b *Brain) decide(m *sim.Match, human people, i int) {
 	md := &b.minds[i]
 	p := &m.Players[i]
 	holder := m.Disc.Holder
@@ -269,11 +276,11 @@ func (b *Brain) decide(m *sim.Match, human, i int) {
 
 // goesForDisc reports whether player i is their team's quickest AI outfield
 // player to the disc.
-func (b *Brain) goesForDisc(m *sim.Match, human, i int) bool {
+func (b *Brain) goesForDisc(m *sim.Match, human people, i int) bool {
 	best, bestTime := sim.NoPlayer, math.Inf(1)
 	for j := range m.Players {
 		p := &m.Players[j]
-		if j == human || isKeeper(m, human, j) || p.Team != m.Players[i].Team || !p.CanAct() {
+		if human[j] || isKeeper(m, human, j) || p.Team != m.Players[i].Team || !p.CanAct() {
 			continue
 		}
 		if _, t := intercept(m, j); t < bestTime {
@@ -314,13 +321,13 @@ func (b *Brain) openSpot(m *sim.Match, i int) sim.Vec {
 // markSpot pairs the team's free outfield players with the opponents nearest
 // to them. It returns player i's place between their opponent and the hoop, and
 // the opponent, who may be sim.NoPlayer.
-func markSpot(m *sim.Match, human, i int) (spot sim.Vec, mark int) {
+func markSpot(m *sim.Match, human people, i int) (spot sim.Vec, mark int) {
 	p := &m.Players[i]
 	own := ownHoop(m, p.Team)
 	taken := [2 * sim.TeamSize]bool{}
 	for j := range m.Players {
 		q := &m.Players[j]
-		if j == human || isKeeper(m, human, j) || q.Team != p.Team || q.Out {
+		if human[j] || isKeeper(m, human, j) || q.Team != p.Team || q.Out {
 			continue
 		}
 		best := math.Inf(1)
@@ -422,7 +429,7 @@ func (b *Brain) canHit(m *sim.Match, i int) bool {
 }
 
 // decideCarrier chooses between shooting, passing and carrying on.
-func (b *Brain) decideCarrier(m *sim.Match, human, i int) {
+func (b *Brain) decideCarrier(m *sim.Match, human people, i int) {
 	md := &b.minds[i]
 	p := &m.Players[i]
 	pressure := nearestOpponent(m, p.Team, p.Pos)
@@ -502,7 +509,7 @@ func (b *Brain) considerShot(m *sim.Match, i int, pressure float64, mustAct bool
 }
 
 // bestPass finds the teammate best placed to receive, or sim.NoPlayer.
-func bestPass(m *sim.Match, human, i int) int {
+func bestPass(m *sim.Match, human people, i int) int {
 	p := &m.Players[i]
 	goal := targetHoop(m, p.Team)
 	best, bestScore := sim.NoPlayer, math.Inf(-1)
@@ -624,17 +631,17 @@ func laneClearance(m *sim.Match, team int, from, to sim.Vec) float64 {
 }
 
 // isKeeper reports whether player i is their team's goalkeeper: the last in
-// the formation who is still in and free to do it. The human's player and the
-// carrier are not, so the next one covers for them. A team's only player left
+// the formation who is still in and free to do it. The carrier and players whom
+// humans control are not, so the next one covers for them. A team's only player left
 // stays outfield, or nobody would go for the disc.
-func isKeeper(m *sim.Match, human, i int) bool {
+func isKeeper(m *sim.Match, human people, i int) bool {
 	last, in := sim.NoPlayer, 0
 	for j := range m.Players {
 		if p := &m.Players[j]; p.Team != m.Players[i].Team || p.Out {
 			continue
 		}
 		in++
-		if j != human && j != m.Disc.Holder {
+		if !human[j] && j != m.Disc.Holder {
 			last = j
 		}
 	}

@@ -43,6 +43,9 @@ var (
 	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot}
 )
 
+// humanTeam is the team the bots play for, like the first person.
+const humanTeam = 0
+
 const botReaction = 14
 
 type botView struct {
@@ -63,12 +66,12 @@ func keyboardDir(v sim.Vec) sim.Vec {
 func (b *bot) act(g *Game) sim.Input {
 	m := g.match
 	b.tick++
-	b.seen = append(b.seen, botView{append([]sim.Player(nil), m.Players...), m.Disc, g.controls.player})
+	b.seen = append(b.seen, botView{append([]sim.Player(nil), m.Players...), m.Disc, g.controls.people[0].player})
 	if len(b.seen) > botReaction {
 		b.seen = b.seen[1:]
 	}
 	then := b.seen[0]
-	if then.me != g.controls.player {
+	if then.me != g.controls.people[0].player {
 		return sim.Input{} // has not noticed yet that control moved
 	}
 	if then.disc.Holder == then.me {
@@ -194,7 +197,7 @@ func playAI(home, away sim.Team, seed uint64) tally {
 	m, brain := sim.NewMatch(home, away), ai.New(seed)
 	in := make([]sim.Input, len(m.Players))
 	step := func() {
-		brain.Inputs(m, sim.NoPlayer, in)
+		brain.Inputs(m, nil, in)
 		m.Step(in)
 	}
 	return watch(m, step, func(int) bool { return true })

@@ -26,6 +26,9 @@ var (
 
 	sparkColors = [2]color.RGBA{chargedColor, facingColor}
 
+	// personColors mark who controls which player.
+	personColors = [maxPeople]color.RGBA{markerColor, {0xe8, 0x78, 0xf8, 0xff}}
+
 	teamColors = [2]color.RGBA{{0xd8, 0x40, 0x48, 0xff}, {0x48, 0x80, 0xe8, 0xff}}
 	dimColors  = [2]color.RGBA{{0x70, 0x30, 0x40, 0xff}, {0x30, 0x48, 0x80, 0xff}}
 )
@@ -46,12 +49,20 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawCourt(screen)
 	g.drawAim(screen)
 	for i := range g.match.Players {
-		if i != g.controls.player {
+		if g.controls.personAt(i) == nobody {
 			g.drawPlayer(screen, i)
 		}
 	}
-	g.drawPlayer(screen, g.controls.player) // on top of the others
-	g.drawMarker(screen)
+	for _, p := range g.controls.people { // on top of the others
+		if p.player != sim.NoPlayer {
+			g.drawPlayer(screen, p.player)
+		}
+	}
+	for k, p := range g.controls.people {
+		if p.player != sim.NoPlayer {
+			g.drawMarker(screen, p.player, personColors[k])
+		}
+	}
 	g.drawBlast(screen)
 	g.drawDisc(screen)
 
@@ -146,15 +157,20 @@ func (g *Game) drawCourt(screen *ebiten.Image) {
 	}
 }
 
-// drawAim shows where the human carrier's shot would go.
+// drawAim shows where a carrier's shot would go if a person controls them.
 func (g *Game) drawAim(screen *ebiten.Image) {
-	if g.match.Disc.Holder != g.controls.player {
+	holder := g.match.Disc.Holder
+	if holder == sim.NoPlayer {
 		return
 	}
-	step := g.match.Players[g.controls.player].Facing.Scale(aimSpacing)
+	k := g.controls.personAt(holder)
+	if k == nobody {
+		return
+	}
+	step := g.match.Players[holder].Facing.Scale(aimSpacing)
 	for p := g.match.Disc.Pos.Add(step); p.X > 0 && p.X < sim.CourtWidth && p.Y > 0 && p.Y < sim.CourtHeight; p = p.Add(step) {
 		x, y := g.camera.toScreen(p)
-		vector.FillRect(screen, x-1, y-1, 2, 2, markerColor, false)
+		vector.FillRect(screen, x-1, y-1, 2, 2, personColors[k], false)
 	}
 }
 
@@ -199,17 +215,17 @@ func (g *Game) drawPlayer(screen *ebiten.Image, i int) {
 	vector.FillRect(screen, x-1, y-1, 3, 3, facingColor, false)
 }
 
-// drawMarker rings the controlled player. The ring stays at the screen's edge
+// drawMarker rings a player whom a person controls. The ring stays at the screen's edge
 // when the player is outside the view.
-func (g *Game) drawMarker(screen *ebiten.Image) {
-	p := &g.match.Players[g.controls.player]
+func (g *Game) drawMarker(screen *ebiten.Image, i int, c color.Color) {
+	p := &g.match.Players[i]
 	if p.Out {
 		return
 	}
 	x, y := g.camera.toScreen(p.Pos)
 	x = max(markerMargin, min(x, ScreenWidth-markerMargin))
 	y = max(markerMargin, min(y, ScreenHeight-markerMargin))
-	vector.StrokeCircle(screen, x, y, sim.PlayerRadius+2, 1, markerColor, false)
+	vector.StrokeCircle(screen, x, y, sim.PlayerRadius+2, 1, c, false)
 }
 
 // drawBlast shows a Deathrow's impact: a flash, a growing ring and sparks.

@@ -6,6 +6,10 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 ## [Unreleased]
 
+### Added
+
+- Two players on one computer, against each other or on the same team, with the keyboard and a gamepad or two gamepads; press L, C or Y on the second device in the menu to join
+
 ## [0.2.0] - 2026-12-25
 
 Choose your teams, and face better goalkeepers.

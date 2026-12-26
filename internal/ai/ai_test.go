@@ -35,7 +35,7 @@ func bench(m *sim.Match, players ...int) {
 func play(m *sim.Match, b *Brain, ticks int, done func() bool) bool {
 	in := make([]sim.Input, len(m.Players))
 	for range ticks {
-		b.Inputs(m, sim.NoPlayer, in)
+		b.Inputs(m, nil, in)
 		m.Step(in)
 		if done() {
 			return true
@@ -49,7 +49,7 @@ func TestHumanPlayerIsLeftAlone(t *testing.T) {
 	b := New(1)
 	in := make([]sim.Input, len(m.Players))
 	for range 60 {
-		b.Inputs(m, 0, in)
+		b.Inputs(m, []int{0}, in)
 		if in[0] != (sim.Input{}) {
 			t.Fatalf("input for the human player: %+v", in[0])
 		}
@@ -75,7 +75,7 @@ func TestSomeoneChasesWhenHumanIsNearest(t *testing.T) {
 	b := New(1)
 	in := make([]sim.Input, len(m.Players))
 	for range 180 {
-		b.Inputs(m, 0, in) // player 0, the nearest, stands still
+		b.Inputs(m, []int{0}, in) // player 0, the nearest, stands still
 		m.Step(in)
 		if m.Disc.Holder != sim.NoPlayer {
 			return
@@ -112,7 +112,7 @@ func TestKeeperStopsRunToHoop(t *testing.T) {
 		b := New(seed)
 		in := make([]sim.Input, len(m.Players))
 		for range 3 * sim.TicksPerSecond {
-			b.Inputs(m, 0, in)
+			b.Inputs(m, []int{0}, in)
 			in[0] = sim.Input{Move: unit(hoop.Sub(m.Players[0].Pos))}
 			m.Step(in)
 			if m.Disc.Holder != 0 {
@@ -147,7 +147,7 @@ func TestPressedCarrierPasses(t *testing.T) {
 	in := make([]sim.Input, len(m.Players))
 	b := New(1)
 	for range 2 * sim.TicksPerSecond {
-		b.Inputs(m, sim.NoPlayer, in)
+		b.Inputs(m, nil, in)
 		in[4] = sim.Input{} // stands in the way without tackling
 		m.Step(in)
 		if m.Disc.State == sim.DiscPass {
@@ -186,7 +186,7 @@ func brawl(hitter int) bool {
 		m.Players[1].Hits++ // stands in for a series of punches
 		m.Players[1].HitBy = hitter
 		for range sim.TicksPerSecond {
-			b.Inputs(m, 0, in)
+			b.Inputs(m, []int{0}, in)
 			m.Step(in)
 			if m.Players[hitter].HitBy == 1 {
 				return true
@@ -215,7 +215,7 @@ func TestWeakPlayerBacksOff(t *testing.T) {
 	p.Hits, p.HitBy = 1, 5
 	in := make([]sim.Input, len(m.Players))
 	for range 40 {
-		b.Inputs(m, 5, in)
+		b.Inputs(m, []int{5}, in)
 		if in[1].Attack {
 			t.Fatal("a player on their last legs hit back")
 		}
@@ -229,13 +229,13 @@ func TestWeakPlayerBacksOff(t *testing.T) {
 func TestGoalIsCoveredForHuman(t *testing.T) {
 	m := newMatch()
 	m.Players[0].Out, m.Players[1].Out = true, true
-	if !isKeeper(m, 3, 2) {
+	if !isKeeper(m, people{3: true}, 2) {
 		t.Error("the last AI teammate should cover the goal for the human")
 	}
 
 	m = newMatch()
 	give(m, 3)
-	if !isKeeper(m, sim.NoPlayer, 2) {
+	if !isKeeper(m, people{}, 2) {
 		t.Error("nobody covers for a goalkeeper carrying the disc")
 	}
 
@@ -247,7 +247,7 @@ func TestGoalIsCoveredForHuman(t *testing.T) {
 	m.Players[3].Pos = sim.Vec{X: 500, Y: 300}
 	m.Disc.Pos = sim.Vec{X: 600, Y: 340}
 	for range 3 * sim.TicksPerSecond {
-		b.Inputs(m, 3, in)
+		b.Inputs(m, []int{3}, in)
 		m.Step(in)
 	}
 	if d := dist(m.Players[2].Pos, ownHoop(m, 0)); d > 50 {
@@ -255,17 +255,42 @@ func TestGoalIsCoveredForHuman(t *testing.T) {
 	}
 }
 
+// Two humans on a team leave one player for the goal and one for the disc.
+func TestTwoHumansOnATeam(t *testing.T) {
+	m := newMatch()
+	bench(m, 4, 5, 6, 7)
+	b := New(1)
+	in := make([]sim.Input, len(m.Players))
+	m.Disc.Pos = sim.Vec{X: 400, Y: 180}
+	for range 3 * sim.TicksPerSecond {
+		b.Inputs(m, []int{0, 3}, in)
+		if in[0] != (sim.Input{}) || in[3] != (sim.Input{}) {
+			t.Fatal("the AI played for a human")
+		}
+		m.Step(in)
+		if m.Disc.Holder != sim.NoPlayer {
+			break
+		}
+	}
+	if m.Disc.Holder != 1 {
+		t.Errorf("holder = %d, want 1 to fetch the disc", m.Disc.Holder)
+	}
+	if d := dist(m.Players[2].Pos, ownHoop(m, 0)); d > 80 {
+		t.Errorf("the covering goalkeeper is %v from the hoop", d)
+	}
+}
+
 func TestKeeperIsReplacedAfterKnockout(t *testing.T) {
 	m := newMatch()
-	if !isKeeper(m, sim.NoPlayer, 3) || isKeeper(m, sim.NoPlayer, 2) {
+	if !isKeeper(m, people{}, 3) || isKeeper(m, people{}, 2) {
 		t.Fatal("the last player should be the goalkeeper")
 	}
 	m.Players[3].Out = true
-	if !isKeeper(m, sim.NoPlayer, 2) || isKeeper(m, sim.NoPlayer, 3) {
+	if !isKeeper(m, people{}, 2) || isKeeper(m, people{}, 3) {
 		t.Error("the next player should take over the goal")
 	}
 	m.Players[1].Out, m.Players[2].Out = true, true
-	if isKeeper(m, sim.NoPlayer, 0) {
+	if isKeeper(m, people{}, 0) {
 		t.Error("a lone survivor should play outfield")
 	}
 }
@@ -367,7 +392,7 @@ func TestPunchedCarrierStillAims(t *testing.T) {
 	in := make([]sim.Input, len(m.Players))
 	punched := false
 	for range 10 * sim.TicksPerSecond {
-		b.Inputs(m, sim.NoPlayer, in)
+		b.Inputs(m, nil, in)
 		m.Step(in)
 		if !punched && p.Charge == 10 {
 			// What a punch leaves behind, facing away from the hoop.

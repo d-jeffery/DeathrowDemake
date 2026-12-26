@@ -11,7 +11,7 @@ To play on Windows without a browser, download the game from itch.io or get `dea
 
 ![A Deathrow shot explodes on a player in front of the hoop](docs/screenshot.png)
 
-The game is playable but unfinished: players are still plain circles, and there is no sound or multiplayer yet. See the [changelog](CHANGELOG.md) for what's in so far.
+The game is playable but unfinished: players are still plain circles, and there is no sound yet. See the [changelog](CHANGELOG.md) for what's in so far.
 
 ## How to play
 
@@ -30,6 +30,16 @@ Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons d
 | L or C | Y | – | Lunge |
 
 In the menu, choose your team and then the opponent with up and down, and confirm with Enter, Start or the pass button. Escape or the gamepad's Back button returns to your team. After a match, Enter or Start begins a rematch, and Escape or Back opens the menu.
+
+### Two players
+
+Two people can play on one computer, one with the keyboard and one with a gamepad, or with a gamepad each. In the menu, press L, C or Y on the second device to join:
+
+- **Once:** play against each other. Player 1 leads the red team, player 2 the blue one, which attacks the hoop on the left.
+- **Twice:** play together on the red team.
+- **Three times:** leave again.
+
+Player 1 has a yellow ring and player 2 a violet one. The computer plays everyone else. When you play together and a teammate gets the disc, whoever passed it takes over that player, or else whoever is nearest.
 
 ### Tips
 

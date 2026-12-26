@@ -7,12 +7,12 @@ import (
 )
 
 var (
-	pressUp    = buttons{play: sim.Input{Move: sim.Vec{Y: -1}}}
-	pressDown  = buttons{play: sim.Input{Move: sim.Vec{Y: 1}}}
-	pressLeft  = buttons{play: sim.Input{Move: sim.Vec{X: -1}}}
-	pressRight = buttons{play: sim.Input{Move: sim.Vec{X: 1}}}
+	pressUp    = buttons{play: [maxPeople]sim.Input{sim.Input{Move: sim.Vec{Y: -1}}}}
+	pressDown  = buttons{play: [maxPeople]sim.Input{sim.Input{Move: sim.Vec{Y: 1}}}}
+	pressLeft  = buttons{play: [maxPeople]sim.Input{sim.Input{Move: sim.Vec{X: -1}}}}
+	pressRight = buttons{play: [maxPeople]sim.Input{sim.Input{Move: sim.Vec{X: 1}}}}
 	pressStart = buttons{start: true}
-	pressPass  = buttons{play: sim.Input{Pass: true}}
+	pressPass  = buttons{play: [maxPeople]sim.Input{sim.Input{Pass: true}}}
 	pressBack  = buttons{back: true}
 )
 
@@ -143,8 +143,8 @@ func TestStartingAMatchDoesNothingElse(t *testing.T) {
 		t.Fatal("the match did not start")
 	}
 	g.update(buttons{})
-	if g.controls.player != 0 {
-		t.Errorf("control moved to player %d", g.controls.player)
+	if g.controls.people[0].player != 0 {
+		t.Errorf("control moved to player %d", g.controls.people[0].player)
 	}
 }
 
