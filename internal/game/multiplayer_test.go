@@ -202,9 +202,9 @@ func TestSecondPersonStaysJoined(t *testing.T) {
 func TestAssignDevices(t *testing.T) {
 	const pad, other = firstGamepad, firstGamepad + 1
 	readings := []reading{
-		{keyboard, sim.Input{Move: sim.Vec{X: 1}}},
-		{pad, sim.Input{Shoot: true, Block: true}},
-		{other, sim.Input{Pass: true, Lunge: true}},
+		{device: keyboard, in: sim.Input{Move: sim.Vec{X: 1}}},
+		{device: pad, in: sim.Input{Shoot: true, Block: true}},
+		{device: other, in: sim.Input{Pass: true, Lunge: true}},
 	}
 	for _, tt := range []struct {
 		second device
@@ -240,8 +240,48 @@ func TestReplaceLostGamepad(t *testing.T) {
 		{"keyboard", keyboard, ids(0), ids(0), keyboard},
 		{"nobody joined", noDevice, ids(0), ids(0), noDevice},
 	} {
-		if got := replaceLost(tt.d, tt.connected, tt.added); got != tt.want {
+		var readings []reading
+		for _, id := range tt.connected {
+			readings = append(readings, reading{device: gamepad(id)})
+		}
+		if got := replaceLost(tt.d, readings, tt.added); got != tt.want {
 			t.Errorf("%s: device %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestGamepadLostBeforeReassignment(t *testing.T) {
+	g := newGameForTwo(1, 0, 4)
+	g.second.device = gamepad(2)
+	replacement := reading{device: gamepad(5), in: sim.Input{Shoot: true}}
+	lost := func(id ebiten.GamepadID) bool { return id == 2 }
+	in := g.sample([]reading{{device: keyboard}, replacement}, []ebiten.GamepadID{5}, lost)
+	g.update(in)
+	if !g.paused || !g.lostGamepad {
+		t.Error("the replacement hid the loss of the second person's gamepad")
+	}
+	if g.second.device != replacement.device || !in.play[1].Shoot || in.play[0].Shoot {
+		t.Error("the replacement should control only the second person")
+	}
+}
+
+func TestStartAndBackCountAsGamepadUse(t *testing.T) {
+	devices := [...]reading{{device: keyboard}, {device: gamepad(3)}, {device: gamepad(4)}}
+	lost := func(id ebiten.GamepadID) bool { return id == 3 }
+	for i, r := range devices {
+		for _, press := range []buttons{pressStart, pressBack} {
+			g := playing()
+			readings := devices
+			readings[i].start, readings[i].back = press.start, press.back
+			in := assign(readings[:], noDevice)
+			g.update(in)
+			if !g.paused || in.start != press.start || in.back != press.back {
+				t.Fatalf("missed press on device %d", r.device)
+			}
+			g.update(g.sample(nil, nil, lost))
+			if g.lostGamepad != (r.device == gamepad(3)) {
+				t.Errorf("wrong pause reason after pressing device %d and losing gamepad 3", r.device)
+			}
 		}
 	}
 }
