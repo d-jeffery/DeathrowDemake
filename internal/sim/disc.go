@@ -185,7 +185,7 @@ func (m *Match) stepDisc() {
 
 // tieWinner is the team that gets the disc in a dead heat. Equally fast teams
 // have one at the start of every round, so it alternates.
-func (m *Match) tieWinner() int { return (m.Round - 1) % 2 }
+func (m *Match) tieWinner() int { return (m.First + m.Round - 1) % 2 }
 
 // impact ends a Deathrow at the first player on its path. It knocks them down
 // and bounces off as a loose disc. Players touched at the same instant all go

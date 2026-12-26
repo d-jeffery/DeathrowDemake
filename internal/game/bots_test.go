@@ -195,6 +195,7 @@ func playBot(plan botPlan, home, away sim.Team, seed uint64) tally {
 // playAI plays a whole match between two AI teams.
 func playAI(home, away sim.Team, seed uint64) tally {
 	m, brain := sim.NewMatch(home, away), ai.New(seed)
+	m.First = firstTeam(seed)
 	in := make([]sim.Input, len(m.Players))
 	step := func() {
 		brain.Inputs(m, nil, in)

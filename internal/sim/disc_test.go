@@ -392,14 +392,16 @@ func TestPlayersDoNotOverlap(t *testing.T) {
 }
 
 func TestDeadHeatsAlternate(t *testing.T) {
-	for round := 1; round <= 4; round++ {
-		m := started(Teams[0], Teams[0])
-		m.Round = round
-		for range 120 {
-			m.Step([]Input{0: {Move: right}, TeamSize: {Move: left}})
-		}
-		if h := m.Disc.Holder; h == NoPlayer || m.Players[h].Team != (round-1)%2 {
-			t.Errorf("round %d: player %d won the race", round, h)
+	for first := range 2 {
+		for round := 1; round <= Rounds; round++ {
+			m := started(Teams[0], Teams[0])
+			m.First, m.Round = first, round
+			for range 120 {
+				m.Step([]Input{0: {Move: right}, TeamSize: {Move: left}})
+			}
+			if h := m.Disc.Holder; h == NoPlayer || m.Players[h].Team != (first+round-1)%2 {
+				t.Errorf("team %d first, round %d: player %d won the race", first, round, h)
+			}
 		}
 	}
 }
