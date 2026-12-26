@@ -16,6 +16,8 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 - Chance decides which of two equally fast teams reaches the disc first in round 1; it was always the home team, which gave the away team a small advantage when Demons played Demons
 - Charging a shot for more than half a second now slows you to a crawl, so find some space before going for a Deathrow
 - A Deathrow knocks players down for two seconds instead of three, which leaves less time for an easy second shot
+- A Deathrow now also takes some health from whoever it hits, teammates included; the stronger the thrower's team, the more it hurts
+- Holding a shot too long now costs you some health, as well as stunning you
 
 ## [0.2.0] - 2026-12-25
 
