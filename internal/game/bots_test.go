@@ -298,6 +298,9 @@ func TestNoPlanWinsAlone(t *testing.T) {
 	}
 
 	r := run(deathrowBot)
+	if r.won > matches*3/5 {
+		t.Errorf("only shooting Deathrows won %d of %d matches", r.won, matches)
+	}
 	rate, again := percent(r.deathrowGoals, r.deathrows), percent(r.goalsInARow, r.goals())
 	t.Logf("%d%% of Deathrows scored, %d%% of goals came within 3s of the last", rate, again)
 	// Few score, since this bot always shoots at the goalkeeper.

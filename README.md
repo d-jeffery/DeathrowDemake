@@ -46,7 +46,7 @@ Player 1 has a yellow ring and player 2 a violet one. The computer plays everyon
 ### Tips
 
 - **Only shots score.** Passes go under the hoop. Passes find a teammate by themselves, but shots go exactly where you face.
-- **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down, teammates included. Hold it too long and you stun yourself.
+- **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down, teammates included. You barely move during the second half of the charge, so find some space first. Hold it too long and you stun yourself.
 - **Getting the disc:** a kick or a lunge knocks it loose; punches don't. A lunge that misses leaves you open for a moment.
 - **Look after your health.** Only a little comes back between rounds, and a player who runs out is gone for the rest of the match. You can hurt your own teammates too.
 

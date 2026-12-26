@@ -132,6 +132,8 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 - Only a disc in state `DiscShot` can score, and only by crossing the hoop's opening toward the end wall. Passes and loose discs go under the raised hoop. A goal is worth 1 point to the team attacking that hoop, whoever shot.
 - Passes are aimed automatically at the teammate nearest the facing direction. Shots go exactly along it.
 - Anyone who isn't stunned or recovering catches a disc they touch, except a Deathrow shot. That ends at the first player it touches (`impact`), teammates included: they are knocked down and the disc bounces off them as a loose disc. So a Deathrow only scores if nobody able to act is in the way; stunned players are passed over.
+- `deathrowStun` decides how strong Deathrows are, more than anything about charging: while defenders are down, the shooter gets an easy second shot. In the full playtest, the bot that only shoots Deathrows won 62% as Sea Cats and 73% as Marines with 180 ticks, and 45% and 57% with 120.
+- Carriers move at half speed while charging, and at a fifth from `lateCharge` on (`chargingScale`). With the shorter stun, that brings the same bot to 36% and 49%. Slowing the whole charge instead ruins ordinary aimed shots. A longer `FullCharge` makes Deathrows stronger, because it also weakens every shot before it.
 - `Match.Impacts` counts those hits, and the front end starts its explosion when the count changes. The explosion is only visual.
 - The harder an ordinary shot, the closer a player must be to catch it (`ShotReach`).
 - After a goal the hoop ejects the disc toward the centre spot. Nobody can touch it for the first second (`Disc.Eject`); with less, the scoring team could shoot again at once.

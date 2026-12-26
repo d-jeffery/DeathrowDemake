@@ -27,8 +27,12 @@ const (
 const TeamSize = 4
 
 const (
-	// chargingSpeed scales the carrier's movement while charging a shot.
-	chargingSpeed = 0.5
+	// chargingSpeed scales the carrier's movement while charging a shot, and
+	// lateChargingSpeed does so from lateCharge ticks on. Neither may be 0:
+	// players turn by moving, so a carrier could no longer aim.
+	chargingSpeed     = 0.5
+	lateChargingSpeed = 0.2
+	lateCharge        = FullCharge / 2
 
 	// lungeSpeed scales running speed during a lunge.
 	lungeSpeed    = 2.5
@@ -234,7 +238,7 @@ func (m *Match) Step(inputs []Input) {
 			continue
 		}
 		if carrying && in.Shoot {
-			in.Move = limit(in.Move).Scale(chargingSpeed)
+			in.Move = limit(in.Move).Scale(p.chargingScale())
 		}
 		p.move(in.Move, m.Teams[p.Team].RunSpeed())
 		if carrying {
@@ -248,6 +252,14 @@ func (m *Match) Step(inputs []Input) {
 	m.separate()
 	m.stepDisc()
 	m.tickClock()
+}
+
+// chargingScale is how much of their speed a charging carrier keeps.
+func (p *Player) chargingScale() float64 {
+	if p.Charge >= lateCharge {
+		return lateChargingSpeed
+	}
+	return chargingSpeed
 }
 
 // separate pushes overlapping players apart equally. All pushes are added up
