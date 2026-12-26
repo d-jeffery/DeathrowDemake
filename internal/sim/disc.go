@@ -14,6 +14,11 @@ const (
 
 	overchargeStun = 90
 	deathrowStun   = 120
+
+	// deathrowDamage is for a thrower of average strength.
+	deathrowDamage   = 6.0
+	overchargeDamage = 10
+
 	// recatchDelay stops the thrower from catching their own throw.
 	recatchDelay = 15
 )
@@ -57,8 +62,8 @@ type Disc struct {
 	State DiscState
 	// Holder is the index of the carrying player, or NoPlayer.
 	Holder int
-	// Deathrow marks a fully charged shot, which stuns and bounces off the
-	// first player it hits.
+	// Deathrow marks a fully charged shot, which hurts, stuns and bounces off
+	// the first player it hits.
 	Deathrow bool
 	// Eject is how many more ticks nobody can touch the disc after a goal.
 	Eject int
@@ -88,6 +93,7 @@ func (m *Match) carry(i int, in Input) {
 		if p.Charge >= Overcharge {
 			m.release(i, DiscLoose, Vec{})
 			p.stun(overchargeStun)
+			p.hurt(overchargeDamage)
 		}
 		return
 	}
@@ -187,9 +193,9 @@ func (m *Match) stepDisc() {
 // have one at the start of every round, so it alternates.
 func (m *Match) tieWinner() int { return (m.First + m.Round - 1) % 2 }
 
-// impact ends a Deathrow at the first player on its path. It knocks them down
-// and bounces off as a loose disc. Players touched at the same instant all go
-// down, so their order does not matter.
+// impact ends a Deathrow at the first player on its path. It hurts them,
+// knocks them down and bounces off as a loose disc. Players touched at the same
+// instant all go down, so their order does not matter.
 func (m *Match) impact(from, to Vec, goalAt float64) bool {
 	d := &m.Disc
 	first := math.Inf(1)
@@ -213,11 +219,13 @@ func (m *Match) impact(from, to Vec, goalAt float64) bool {
 	}
 
 	d.Pos = from.lerp(to, first)
+	damage := int(math.Round(deathrowDamage * m.Teams[m.Players[d.thrower].Team].damageScale()))
 	var normal Vec
 	for _, i := range struck {
 		p := &m.Players[i]
 		normal = normal.Add(d.Pos.Sub(p.Pos))
 		p.stun(deathrowStun)
+		p.hurt(damage)
 	}
 	if l := normal.Len(); l > 0 {
 		normal = normal.Scale(1 / l)

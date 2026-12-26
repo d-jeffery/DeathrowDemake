@@ -21,11 +21,16 @@ func started(home, away Team) *Match {
 	return m
 }
 
-// setup returns a match with only the given players. If any are given, the
-// first one holds the disc.
+// setup returns a match with only the given players, in full health unless they
+// have some already. If any are given, the first one holds the disc.
 func setup(players ...Player) *Match {
 	m := started(average, average)
 	m.Players = players
+	for i := range players {
+		if p := &players[i]; p.Health == 0 && !p.Out {
+			p.Health = MaxHealth
+		}
+	}
 	if len(players) > 0 {
 		m.Disc = Disc{State: DiscHeld, Holder: 0, thrower: NoPlayer, Pos: carriedPos(&players[0])}
 	}
@@ -181,6 +186,9 @@ func TestOverchargeStunsCarrier(t *testing.T) {
 	if m.Players[0].Stun != overchargeStun || m.Players[0].Charge != 0 {
 		t.Errorf("player = %+v, want stunned with no charge", m.Players[0])
 	}
+	if got := MaxHealth - m.Players[0].Health; got != overchargeDamage {
+		t.Errorf("lost %d health, want %d", got, overchargeDamage)
+	}
 	if m.Disc.State != DiscLoose || m.Disc.Holder != NoPlayer || m.Disc.Vel != (Vec{}) {
 		t.Errorf("disc = %+v, want dropped", m.Disc)
 	}
@@ -193,8 +201,8 @@ func TestOrdinaryShotIsCaught(t *testing.T) {
 	)
 	shoot(m, 10)
 	steps(m, 60, Input{})
-	if m.Disc.Holder != 1 || m.Players[1].Stun != 0 {
-		t.Errorf("holder = %d, stun = %d; want an unharmed catch by 1", m.Disc.Holder, m.Players[1].Stun)
+	if p := m.Players[1]; m.Disc.Holder != 1 || p.Stun != 0 || p.Health != MaxHealth {
+		t.Errorf("holder = %d, stun = %d, health = %d; want an unharmed catch by 1", m.Disc.Holder, p.Stun, p.Health)
 	}
 }
 
@@ -224,6 +232,80 @@ func TestDeathrowEndsAtFirstPlayer(t *testing.T) {
 			steps(m, 40, Input{})
 			if m.Impacts != 1 || m.Players[2].Stun != 0 || m.Score != [2]int{} {
 				t.Error("the disc did more after its first hit")
+			}
+		}
+	}
+}
+
+func TestDeathrowDamage(t *testing.T) {
+	for team := range 2 { // teammates are hurt too
+		for _, tt := range []struct{ strength, want int }{{1, 4}, {5, 6}, {9, 8}} {
+			m := setup(
+				Player{Pos: Vec{400, 180}, Facing: right},
+				Player{Team: team, Pos: Vec{480, 180}, Facing: left},
+				// Beside the explosion.
+				Player{Team: 1, Pos: Vec{480, 205}, Facing: left},
+			)
+			m.Teams[0].Strength, m.Teams[1].Strength = tt.strength, 10
+			shoot(m, FullCharge)
+			steps(m, 15, Input{})
+			if m.Impacts != 1 {
+				t.Fatalf("%d impacts, want 1", m.Impacts)
+			}
+			if got := MaxHealth - m.Players[1].Health; got != tt.want {
+				t.Errorf("team %d lost %d health to strength %d, want %d", team, got, tt.strength, tt.want)
+			}
+			if m.Players[0].Health != MaxHealth || m.Players[2].Health != MaxHealth {
+				t.Error("hurt someone the disc did not touch")
+			}
+		}
+	}
+}
+
+func TestDiscKnockouts(t *testing.T) {
+	t.Run("Deathrow", func(t *testing.T) {
+		m := setup(
+			Player{Pos: Vec{400, 180}, Facing: right},
+			Player{Team: 1, Pos: Vec{480, 180}, Facing: left, Health: 1},
+		)
+		shoot(m, FullCharge)
+		steps(m, 15, Input{})
+		if p := m.Players[1]; !p.Out || p.Health != 0 || !m.Over || m.Winner != 0 {
+			t.Errorf("player %+v, over %v, winner %d; want the last opponent out", p, m.Over, m.Winner)
+		}
+	})
+	t.Run("overcharging", func(t *testing.T) {
+		m := setup(
+			Player{Pos: Vec{300, 100}, Facing: right, Health: overchargeDamage},
+			Player{Pos: Vec{100, 300}, Facing: right},
+			Player{Team: 1, Pos: Vec{600, 300}, Facing: left},
+		)
+		steps(m, Overcharge, Input{Shoot: true})
+		if !m.Players[0].Out || m.Disc.Holder != NoPlayer || m.Over {
+			t.Errorf("out %v, holder %d, over %v; want out without the disc, and the match to go on",
+				m.Players[0].Out, m.Disc.Holder, m.Over)
+		}
+	})
+}
+
+// TestLastPlayersOutTogether has one Deathrow knock out the last player on both
+// teams. The score must decide, whoever is listed first.
+func TestLastPlayersOutTogether(t *testing.T) {
+	for _, tt := range []struct {
+		score  [2]int
+		winner int
+	}{{[2]int{2, 1}, 0}, {[2]int{1, 2}, 1}, {[2]int{1, 1}, NoTeam}} {
+		for first := range 2 {
+			m := setup(
+				Player{Pos: Vec{400, 180}, Facing: right, Out: true},
+				Player{Team: first, Pos: Vec{480, 172}, Facing: left, Health: 1},
+				Player{Team: 1 - first, Pos: Vec{480, 188}, Facing: left, Health: 1},
+			)
+			m.Score = tt.score
+			m.Disc = Disc{Pos: Vec{412, 180}, Vel: right.Scale(maxShotSpeed), State: DiscShot, Deathrow: true, Holder: NoPlayer}
+			steps(m, 15, Input{})
+			if !m.Over || m.Winner != tt.winner {
+				t.Errorf("score %v, team %d listed first: over %v, winner %d; want winner %d", tt.score, first, m.Over, m.Winner, tt.winner)
 			}
 		}
 	}
@@ -262,6 +344,9 @@ func TestDeathrowHitsTwoAtOnce(t *testing.T) {
 	)
 	shoot(m, FullCharge)
 	steps(m, 15, Input{})
+	if m.Players[1].Health != m.Players[2].Health {
+		t.Errorf("health %d and %d, want the same damage", m.Players[1].Health, m.Players[2].Health)
+	}
 	if m.Players[1].Stun == 0 || m.Players[1].Stun != m.Players[2].Stun || m.Impacts != 1 {
 		t.Errorf("stuns %d and %d, impacts %d; want both down from one impact", m.Players[1].Stun, m.Players[2].Stun, m.Impacts)
 	}

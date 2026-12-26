@@ -165,24 +165,34 @@ func (m *Match) land(h hit) {
 	if stats.guard {
 		victim.guard = victim.Stun + guardTicks
 	}
-	victim.Health -= damage
-	if victim.Health <= 0 {
-		m.knockOut(h.victim)
-	}
+	victim.hurt(damage)
 }
 
-// knockOut removes a player from the match, and ends it if they were the
-// team's last.
-func (m *Match) knockOut(i int) {
-	p := &m.Players[i]
-	p.Health = 0
-	p.Out = true
-	for j := range m.Players {
-		if m.Players[j].Team == p.Team && !m.Players[j].Out {
-			return
+// hurt takes health from the player, and knocks them out when none is left.
+func (p *Player) hurt(damage int) {
+	p.Health = max(0, p.Health-damage)
+	p.Out = p.Health == 0
+}
+
+// checkKnockouts ends the match when everyone on a team is out. Call it once
+// all contact in a tick is resolved: both teams can lose their last player at
+// the same time, and then the score decides.
+func (m *Match) checkKnockouts() {
+	var in, out [2]int
+	for i := range m.Players {
+		if p := &m.Players[i]; p.Out {
+			out[p.Team]++
+		} else {
+			in[p.Team]++
 		}
 	}
-	if !m.Over {
-		m.end(1 - p.Team)
+	gone := func(team int) bool { return in[team] == 0 && out[team] > 0 }
+	switch {
+	case gone(0) && gone(1):
+		m.endOnScore()
+	case gone(0):
+		m.end(1)
+	case gone(1):
+		m.end(0)
 	}
 }

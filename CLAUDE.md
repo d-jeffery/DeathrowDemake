@@ -95,7 +95,7 @@ Rules that span packages:
 
 ## Teams and AI balance
 
-- `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, hit damage, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
+- `sim.Teams` holds the teams. `Speed` and `Strength` (lunge stun, damage by hits and Deathrows, eagerness to fight) act in the sim and affect the human too; `Defence` (reaction time, marking, lunging) and `Teamwork` (getting open, passing) only guide the AI.
 - The goalkeeper is the last player in the formation who is still in, isn't controlled by a human and doesn't have the disc (`isKeeper`), so someone always covers when a human takes over the goalkeeper. A team's only player left stays outfield.
 - AI constants at the top of `internal/ai/ai.go` were tuned by playing many AI-only matches. After changing them, a team, or a sim speed, check the results with `go test ./internal/ai -run TestMatches -v`, which logs wins, goals and knockouts per pairing. The test fails only on stalls or hopeless mismatches. The current values give about 4 goals a match between AI teams and usually no more than one knockout. It uses few matches, so its win counts are noisy; play hundreds before judging balance.
 - The bots in `internal/game/bots_test.go` stand in for people, each with one simple plan (`allBots`). AI-only matches don't show whether a person could win with one trick, so `TestNoPlanWinsAlone` limits how often some of those plans win, and `TestCasualPlayer` checks that someone new to the game isn't hopeless. Both use few matches.
@@ -131,9 +131,11 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 
 - Only a disc in state `DiscShot` can score, and only by crossing the hoop's opening toward the end wall. Passes and loose discs go under the raised hoop. A goal is worth 1 point to the team attacking that hoop, whoever shot.
 - Passes are aimed automatically at the teammate nearest the facing direction. Shots go exactly along it.
-- Anyone who isn't stunned or recovering catches a disc they touch, except a Deathrow shot. That ends at the first player it touches (`impact`), teammates included: they are knocked down and the disc bounces off them as a loose disc. So a Deathrow only scores if nobody able to act is in the way; stunned players are passed over.
+- Anyone who isn't stunned or recovering catches a disc they touch, except a Deathrow shot. That ends at the first player it touches (`impact`), teammates included: they lose health and are knocked down, and the disc bounces off them as a loose disc. So a Deathrow only scores if nobody able to act is in the way; stunned players are passed over.
 - `deathrowStun` decides how strong Deathrows are, more than anything about charging: while defenders are down, the shooter gets an easy second shot. In the full playtest, the bot that only shoots Deathrows won 62% as Sea Cats and 73% as Marines with 180 ticks, and 45% and 57% with 120.
 - Carriers move at half speed while charging, and at a fifth from `lateCharge` on (`chargingScale`). With the shorter stun, that brings the same bot to 36% and 49%. Slowing the whole charge instead ruins ordinary aimed shots. A longer `FullCharge` makes Deathrows stronger, because it also weakens every shot before it.
+- `deathrowDamage` scales with the thrower's Strength, and small changes matter a lot. With 6, the bot that fights and shoots Deathrows wins 53% as Marines. In shorter runs it won about 69% with 7, 82% with 10 and 92% with 15, because every knockout makes the next goal easier. It hardly affects matches between AI teams, who seldom shoot Deathrows.
+- Overcharging costs a fixed `overchargeDamage`. No bot or AI player ever overcharges, so the playtest can't judge that value.
 - `Match.Impacts` counts those hits, and the front end starts its explosion when the count changes. The explosion is only visual.
 - The harder an ordinary shot, the closer a player must be to catch it (`ShotReach`).
 - After a goal the hoop ejects the disc toward the centre spot. Nobody can touch it for the first second (`Disc.Eject`); with less, the scoring team could shoot again at once.
@@ -156,7 +158,9 @@ A lunge is a short dash that can't be steered. Touching an opposing carrier knoc
 
 Tuning is in `internal/sim/combat.go`, with damage, reach and timing per move in `moves`.
 
-- Punches and kicks hit the nearest player in front of the attacker, teammates included. Being hit stuns and interrupts. Only kicks, knockouts and lunges make a carrier drop the disc, which ends their charge. A punched carrier keeps both; the charge pauses during the stun, and letting go of shoot meanwhile fires afterwards. Lunges, Deathrows and overcharging do no damage, and health recovers only between rounds.
+- Punches and kicks hit the nearest player in front of the attacker, teammates included. Being hit stuns and interrupts. Only kicks, knockouts and lunges make a carrier drop the disc, which ends their charge. A punched carrier keeps both; the charge pauses during the stun, and letting go of shoot meanwhile fires afterwards. Lunges do no damage, and health recovers only between rounds.
+- Deathrows don't count in `Hits`, so AI players don't hit back at the thrower: they are down for longer than their anger lasts.
+- `checkKnockouts` runs after all contact in a tick, because both teams can lose their last player at once. Then the score decides, not the order of players.
 - Players can't overlap: `separate` pushes them apart at the end of each tick.
 - A punch's stun is short enough that a victim who runs at once escapes the next punch. Lengthening it lets one attacker hold anybody until they are knocked out.
 - `roundHeal` is low on purpose. In 16,800 simulated matches per value, 25 cut knockouts between AI teams from 0.9 to 0.04 a match, while 10 leaves 0.3. It also makes Demons easier for human-like bots (22% wins instead of 6%), but shooting only Deathrows stronger (70% instead of 53%).

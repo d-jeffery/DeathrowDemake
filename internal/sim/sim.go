@@ -251,6 +251,7 @@ func (m *Match) Step(inputs []Input) {
 	}
 	m.separate()
 	m.stepDisc()
+	m.checkKnockouts()
 	m.tickClock()
 }
 

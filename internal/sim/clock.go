@@ -29,6 +29,11 @@ func (m *Match) tickClock() {
 		m.lineUp()
 		return
 	}
+	m.endOnScore()
+}
+
+// endOnScore finishes the match in favour of the team with more points.
+func (m *Match) endOnScore() {
 	switch {
 	case m.Score[0] > m.Score[1]:
 		m.end(0)
