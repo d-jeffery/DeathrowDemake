@@ -32,8 +32,9 @@ type Game struct {
 	controls controls
 	// firstPad is the gamepad the first person is playing on, if any.
 	firstPad device
-	// second is the second person, who joins in the menu.
-	second  second
+	// second is what the second person plays on, or noDevice until they join in
+	// the menu.
+	second  device
 	camera  camera
 	flashes [2 * sim.TeamSize]flash
 	blast   blast
@@ -74,13 +75,13 @@ func New(home, away sim.Team, seed uint64) *Game {
 }
 
 func (g *Game) start(home, away sim.Team, seed uint64) {
-	teams := []int{0} // the first person always plays at home
-	if g.second.joined() {
-		teams = append(teams, g.second.team)
+	people := 1
+	if g.second != noDevice {
+		people = 2
 	}
 	*g = Game{
 		match:    sim.NewMatch(home, away),
-		controls: newControls(seed, teams...),
+		controls: newControls(seed, people),
 		second:   g.second,
 		seed:     seed,
 	}
@@ -137,7 +138,7 @@ func (g *Game) update(in buttons) {
 			g.help = &help{}
 		}
 	case g.menu != nil:
-		g.second = g.second.join(in)
+		g.second = join(g.second, in)
 		switch g.menu.update(in) {
 		case menuPlay:
 			g.start(g.menu.team(0), g.menu.team(1), g.seed)
@@ -166,7 +167,7 @@ func (g *Game) update(in buttons) {
 
 	// Remember use until the assigned gamepad changes. If the second person
 	// has the keyboard, the first needs the gamepad from the start.
-	if in.usedPad || g.second.device == keyboard {
+	if in.usedPad || g.second == keyboard {
 		g.firstPad = in.pad
 	} else if in.pad != g.firstPad {
 		g.firstPad = noDevice

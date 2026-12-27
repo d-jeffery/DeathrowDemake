@@ -24,6 +24,7 @@ var menuColumns = [2]int{16, 168}
 
 func (g *Game) drawMenu(screen *ebiten.Image) {
 	m := g.menu
+	two := g.second != noDevice
 	// Shapes come before any text, so that each stays in one batch.
 	for side, x := range menuColumns {
 		selected := dimColors[side]
@@ -44,9 +45,9 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 	}
 
 	printCentred(screen, "Choose the teams", 4)
-	printCentred(screen, g.second.help(), 20)
+	printCentred(screen, joinHelp(two), 20)
 	for side, x := range menuColumns {
-		ebitenutil.DebugPrintAt(screen, g.second.titles()[side], x+4, menuTeamsY-20)
+		ebitenutil.DebugPrintAt(screen, sideTitles(two)[side], x+4, menuTeamsY-20)
 		for i, t := range sim.Teams {
 			ebitenutil.DebugPrintAt(screen, t.Name, x+4, menuTeamsY+menuRowHeight*i)
 		}
@@ -65,26 +66,20 @@ func (m *menu) help() string {
 	return "Up/Down: team   Enter/Start: play   Esc: back"
 }
 
-// titles names the two sides.
-func (s second) titles() [2]string {
-	switch {
-	case !s.joined():
-		return [2]string{"Your team", "Opponent"}
-	case s.team == 0:
-		return [2]string{"Players 1 and 2", "Opponent"}
+// sideTitles names the two sides, for one person or two.
+func sideTitles(two bool) [2]string {
+	if two {
+		return [2]string{"Player 1", "Player 2"}
 	}
-	return [2]string{"Player 1", "Player 2"}
+	return [2]string{"Your team", "Opponent"}
 }
 
-// help says how a second person joins, or what their next press does.
-func (s second) help() string {
-	switch {
-	case !s.joined():
-		return "Two players? Press " + lungeButton.name() + " on the second device"
-	case s.team == 0:
-		return "Playing together   Player 2, " + lungeButton.name() + ": leave"
+// joinHelp says how a second person joins or leaves.
+func joinHelp(two bool) string {
+	if two {
+		return "Against each other   Player 2, " + lungeButton.name() + ": leave"
 	}
-	return "Against each other   Player 2, " + lungeButton.name() + ": team up"
+	return "Two players? Press " + lungeButton.name() + " on the second device"
 }
 
 type menuStat struct {

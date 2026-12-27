@@ -122,12 +122,12 @@ func TestPauseKeepsTheCharge(t *testing.T) {
 
 func TestLeavingFromThePause(t *testing.T) {
 	g := playing()
-	g.second = second{device: firstGamepad, team: 1}
+	g.second = firstGamepad
 	tap(g, pressBack, pressBack)
 	if g.menu == nil || g.paused {
 		t.Fatal("back did not open the menu")
 	}
-	if g.menu.teams != [2]int{1, 3} || !g.second.joined() {
+	if g.menu.teams != [2]int{1, 3} || g.second != firstGamepad {
 		t.Error("the menu forgot the teams or the second person")
 	}
 	if g.seed == 7 {
@@ -223,14 +223,14 @@ func TestFirstPersonsGamepad(t *testing.T) {
 		t.Error("an unused replacement counted as playing")
 	}
 
-	g = newGameForTwo(0)
-	g.second.device = spare.device
-	g.update(assign([]reading{pad, spare}, g.second.device))
+	g = newGameForTwo()
+	g.second = spare.device
+	g.update(assign([]reading{pad, spare}, g.second))
 	if g.firstPad != noDevice {
 		t.Error("the second person's input counted as the first person's")
 	}
-	g = newGameForTwo(0)
-	g.update(assign([]reading{keys, pad}, g.second.device))
+	g = newGameForTwo()
+	g.update(assign([]reading{keys, pad}, g.second))
 	if g.firstPad != pad.device {
 		t.Error("the second person has the keyboard, so the first needs the gamepad")
 	}

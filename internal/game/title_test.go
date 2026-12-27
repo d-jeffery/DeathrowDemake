@@ -73,8 +73,8 @@ func TestBackFromTheMenuToTheTitle(t *testing.T) {
 	if g.menu == nil || g.menu.teams != [2]int{1, 2} {
 		t.Error("the title forgot the teams")
 	}
-	if g.second != (second{firstGamepad, 1}) {
-		t.Errorf("second person is %+v, want them to stay as they were", g.second)
+	if g.second != firstGamepad {
+		t.Errorf("second person on device %d, want them to stay as they were", g.second)
 	}
 }
 

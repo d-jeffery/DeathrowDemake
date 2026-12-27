@@ -61,12 +61,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 	}
 	for _, p := range g.controls.people { // on top of the others
-		if p.player != sim.NoPlayer {
-			g.drawPlayer(screen, p.player)
-		}
+		g.drawPlayer(screen, p.player)
 	}
 	for k, p := range g.controls.people {
-		if p.player != sim.NoPlayer {
+		if !g.match.Players[p.player].Out {
 			g.drawMarker(screen, p.player, personColors[k])
 		}
 	}
