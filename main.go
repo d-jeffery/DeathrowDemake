@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand/v2"
+	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -18,6 +19,11 @@ func main() {
 	home := teamFlag("home", "seacats", "your team")
 	away := teamFlag("away", "blackdragons", "the opposing team")
 	flag.Parse()
+	if flag.NArg() > 0 {
+		fmt.Fprintf(flag.CommandLine.Output(), "unexpected argument %q\n", flag.Arg(0))
+		flag.Usage()
+		os.Exit(2) // as flag.Parse does for a mistake
+	}
 
 	ebiten.SetWindowTitle("Deathrow Demake")
 	ebiten.SetWindowSize(game.ScreenWidth*windowScale, game.ScreenHeight*windowScale)
@@ -39,7 +45,7 @@ func teamFlag(name, key, usage string) *sim.Team {
 	if err != nil {
 		log.Fatal(err)
 	}
-	flag.Func(name, fmt.Sprintf("%s, skipping the menu (default %s)", usage, key), func(s string) (err error) {
+	flag.Func(name, fmt.Sprintf("%s, skipping the title and menu (default %s)", usage, key), func(s string) (err error) {
 		team, err = sim.FindTeam(s)
 		return err
 	})
