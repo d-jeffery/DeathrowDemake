@@ -208,6 +208,9 @@ type buttons struct {
 	usedPad bool
 	// lostGamepad is true only on the tick a gamepad in use disconnects.
 	lostGamepad bool
+	// missingPad is true for as long as someone has nothing to play on, because
+	// their gamepad isn't connected.
+	missingPad bool
 	// focused is whether the game's window has the focus.
 	focused bool
 }
@@ -253,6 +256,7 @@ func (b buttons) confirm() bool { return b.start || b.anyone().Pass }
 // keyboard and the first gamepad, unless the second has it.
 func assign(readings []reading, second device) buttons {
 	var b buttons
+	secondFound := false
 	for _, r := range readings {
 		b.start = b.start || r.start
 		b.back = b.back || r.back
@@ -265,6 +269,7 @@ func assign(readings []reading, second device) buttons {
 		switch {
 		case r.device == second:
 			b.play[1] = r.in
+			secondFound = true
 		case r.device == keyboard:
 			b.play[0] = merge(b.play[0], r.in)
 		case b.pad == noDevice:
@@ -273,6 +278,7 @@ func assign(readings []reading, second device) buttons {
 			b.play[0] = merge(b.play[0], r.in)
 		}
 	}
+	b.missingPad = (second != noDevice && !secondFound) || (second == keyboard && b.pad == noDevice)
 	return b
 }
 

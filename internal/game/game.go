@@ -25,7 +25,7 @@ type Game struct {
 	help *help
 	// paused stops the match until someone resumes it.
 	paused bool
-	// lostGamepad remembers a disconnection at or during this pause.
+	// lostGamepad remembers a disconnection before or during this pause.
 	lostGamepad bool
 	// focused is whether the window had the focus on the previous tick.
 	focused  bool
@@ -142,6 +142,7 @@ func (g *Game) update(in buttons) {
 		switch g.menu.update(in) {
 		case menuPlay:
 			g.start(g.menu.team(0), g.menu.team(1), g.seed)
+			g.paused, g.lostGamepad = in.missingPad, in.missingPad
 		case menuLeave:
 			g.openTitle(g.menu.team(0), g.menu.team(1), g.seed)
 		}
@@ -161,6 +162,7 @@ func (g *Game) update(in buttons) {
 		g.step(in.play[0], in.play[1])
 	case in.start:
 		g.restart()
+		g.paused, g.lostGamepad = in.missingPad, in.missingPad
 	case in.back:
 		g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
 	}
