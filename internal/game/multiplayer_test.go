@@ -213,6 +213,93 @@ func TestGamepadLostBeforeReassignment(t *testing.T) {
 	}
 }
 
+// TestSwapGamepads has both gamepads come back in the wrong order.
+func TestSwapGamepads(t *testing.T) {
+	g := newGameForTwo(0, 4)
+	g.second = gamepad(1)
+	none := func(ebiten.GamepadID) bool { return false }
+	readings := func(ids ...ebiten.GamepadID) []reading {
+		r := []reading{{device: keyboard}}
+		for _, id := range ids {
+			r = append(r, reading{device: gamepad(id)})
+		}
+		return r
+	}
+	first := readings(0, 1)
+	first[1].in.Move.X = 1
+	g.update(g.sample(first, nil, none))
+	g.update(g.sample(readings(), nil, func(id ebiten.GamepadID) bool { return id <= 1 }))
+	// The first person's gamepad returns first, as number 2.
+	g.update(g.sample(readings(2), []ebiten.GamepadID{2}, none))
+	if g.swapHint() != "" {
+		t.Error("offered to swap while a gamepad is missing")
+	}
+	g.update(g.sample(readings(2, 3), []ebiten.GamepadID{3}, none))
+	if !g.paused || g.second != gamepad(2) || g.swapHint() == "" {
+		t.Fatal("want a pause that offers to swap the reconnected gamepads")
+	}
+
+	for i, want := range []device{gamepad(3), gamepad(2), gamepad(3)} {
+		press := readings(2, 3)
+		press[1+i%2].in.Pass = true
+		g.update(g.sample(press, nil, none))
+		if g.second != want || g.swapped != (i%2 == 0) {
+			t.Fatalf("press %d: second person on device %d, swapped %v", i+1, g.second, g.swapped)
+		}
+	}
+
+	moving := readings(2, 3)
+	moving[1].in.Move.X, moving[2].in.Move.X = 1, -1
+	if in := g.sample(moving, nil, none); in.play[0].Move.X != 1 || in.play[1].Move.X != -1 {
+		t.Error("the gamepads still control the wrong players")
+	}
+	// The second person resumes, so only the swap counts as the first one's use.
+	resume := readings(2, 3)
+	resume[2].start = true
+	for _, id := range []ebiten.GamepadID{2, 3} {
+		after := *g
+		after.update(after.sample(readings(2, 3), nil, none))
+		after.update(after.sample(resume, nil, none))
+		if after.paused || after.swapped {
+			t.Fatal("did not resume")
+		}
+		after.update(after.sample(readings(), nil, func(d ebiten.GamepadID) bool { return d == id }))
+		if !after.paused || !after.lostGamepad {
+			t.Errorf("no pause after losing gamepad %d", id)
+		}
+	}
+
+	g.update(g.sample(readings(), nil, func(id ebiten.GamepadID) bool { return id == 2 }))
+	if g.swapped {
+		t.Error("still says the gamepads are swapped after losing them again")
+	}
+}
+
+func TestNothingToSwap(t *testing.T) {
+	press := sim.Input{Pass: true}
+	for _, tt := range []struct {
+		name   string
+		second device
+		pads   []device
+	}{
+		{"one person", noDevice, []device{gamepad(0), gamepad(1)}},
+		{"second on the keyboard", keyboard, []device{gamepad(0)}},
+		{"first on the keyboard", gamepad(0), []device{gamepad(0)}},
+		{"second's gamepad missing", gamepad(1), []device{gamepad(0)}},
+	} {
+		g := newGameForTwo(0, 4)
+		g.second, g.paused = tt.second, true
+		readings := []reading{{device: keyboard, in: press}}
+		for _, d := range tt.pads {
+			readings = append(readings, reading{device: d, in: press})
+		}
+		g.update(assign(readings, tt.second))
+		if g.second != tt.second || g.swapped || g.swapHint() != "" {
+			t.Errorf("%s: swapped gamepads", tt.name)
+		}
+	}
+}
+
 func TestStartAndBackCountAsGamepadUse(t *testing.T) {
 	devices := [...]reading{{device: keyboard}, {device: gamepad(3)}, {device: gamepad(4)}}
 	lost := func(id ebiten.GamepadID) bool { return id == 3 }

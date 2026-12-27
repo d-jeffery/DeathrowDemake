@@ -40,7 +40,7 @@ After a match, Enter or Start begins a rematch, and Escape or Back opens the men
 
 ### Two players
 
-Two people can play against each other on one computer, one with the keyboard and one with a gamepad, or with a gamepad each. In the menu, press L, C or Y on the second device to join as player 2, and press it again to leave.
+Two people can play against each other on one computer, one with the keyboard and one with a gamepad, or with a gamepad each. In the menu, press L, C or Y on the second device to join as player 2, and press it again to leave. If you each have the other's gamepad, for example after both reconnected, pause and press J or A to swap them.
 
 Player 1 leads the red team and has a yellow ring. Player 2 leads the blue team, which attacks the hoop on the left, and has a violet ring. The computer plays everyone else.
 

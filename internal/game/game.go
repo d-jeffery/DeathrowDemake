@@ -27,6 +27,9 @@ type Game struct {
 	paused bool
 	// lostGamepad remembers a disconnection before or during this pause.
 	lostGamepad bool
+	// canSwap is whether each of two people has a connected gamepad, so that they
+	// can swap them while paused. swapped is whether they have during this pause.
+	canSwap, swapped bool
 	// focused is whether the window had the focus on the previous tick.
 	focused  bool
 	controls controls
@@ -121,9 +124,11 @@ func (g *Game) Update() error {
 func (g *Game) update(in buttons) {
 	lostFocus := g.focused && !in.focused
 	g.focused = in.focused
+	g.canSwap = g.second >= firstGamepad && in.pad != noDevice && !in.missingPad
 	if g.paused {
 		g.controls.wait(in.play[:])
 		g.lostGamepad = g.lostGamepad || in.lostGamepad
+		g.swapped = g.swapped && !in.lostGamepad
 	}
 	switch {
 	case g.help != nil:
@@ -149,11 +154,16 @@ func (g *Game) update(in buttons) {
 	case g.paused:
 		switch {
 		case in.start:
-			g.paused, g.lostGamepad = false, false
+			g.paused, g.lostGamepad, g.swapped = false, false, false
 		case in.back:
 			g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
 		case in.anyone().Lunge:
 			g.help = &help{}
+		case in.anyone().Pass && g.canSwap:
+			// Gamepads that reconnect can't be told apart, so people sort it out.
+			g.second, in.pad = in.pad, g.second
+			in.usedPad = true
+			g.swapped = !g.swapped
 		}
 	case !g.over() && (in.start || in.back || lostFocus || in.lostGamepad):
 		g.controls.wait(in.play[:])
