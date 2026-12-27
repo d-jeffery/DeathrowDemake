@@ -199,14 +199,26 @@ func (g *Game) drawPlayer(screen *ebiten.Image, i int) {
 		vector.FillCircle(screen, x, y, sim.PlayerRadius, dimColors[p.Team], false)
 		return
 	}
-	if p.Lunge > 0 {
+	radius := float32(sim.PlayerRadius)
+	if p.Roll > 0 {
+		radius -= 3 // curled up
+	}
+	if p.Lunge > 0 || p.Roll > 0 {
 		// A trail that shrinks away behind the player.
 		for i := 2; i >= 1; i-- {
 			tx, ty := g.camera.toScreen(p.Pos.Sub(p.Facing.Scale(float64(i) * sim.PlayerRadius)))
 			vector.FillCircle(screen, tx, ty, float32(sim.PlayerRadius-2*i), dimColors[p.Team], false)
 		}
 	}
-	vector.FillCircle(screen, x, y, sim.PlayerRadius, teamColors[p.Team], false)
+	vector.FillCircle(screen, x, y, radius, teamColors[p.Team], false)
+	if p.Blocking {
+		// A shield across the front.
+		across := sim.Vec{X: -p.Facing.Y, Y: p.Facing.X}
+		front := p.Pos.Add(p.Facing.Scale(sim.PlayerRadius + 3))
+		x1, y1 := g.camera.toScreen(front.Add(across.Scale(8)))
+		x2, y2 := g.camera.toScreen(front.Sub(across.Scale(8)))
+		vector.StrokeLine(screen, x1, y1, x2, y2, 3, facingColor, false)
+	}
 	if p.Striking() {
 		// A fist close by, or a larger foot further out.
 		out, size := 11.0, float32(4)

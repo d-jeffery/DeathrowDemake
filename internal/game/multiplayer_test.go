@@ -203,18 +203,18 @@ func TestAssignDevices(t *testing.T) {
 	const pad, other = firstGamepad, firstGamepad + 1
 	readings := []reading{
 		{keyboard, sim.Input{Move: sim.Vec{X: 1}}},
-		{pad, sim.Input{Shoot: true}},
+		{pad, sim.Input{Shoot: true, Block: true}},
 		{other, sim.Input{Pass: true, Lunge: true}},
 	}
 	for _, tt := range []struct {
 		second device
 		want   [2]sim.Input
 	}{
-		{noDevice, [2]sim.Input{{Move: sim.Vec{X: 1}, Shoot: true}}}, // only the first gamepad counts
-		{other, [2]sim.Input{{Move: sim.Vec{X: 1}, Shoot: true}, {Pass: true, Lunge: true}}},
-		{pad, [2]sim.Input{{Move: sim.Vec{X: 1}, Pass: true, Lunge: true}, {Shoot: true}}},
-		{keyboard, [2]sim.Input{{Shoot: true}, {Move: sim.Vec{X: 1}}}},
-		{other + 1, [2]sim.Input{{Move: sim.Vec{X: 1}, Shoot: true}}}, // unplugged
+		{noDevice, [2]sim.Input{{Move: sim.Vec{X: 1}, Shoot: true, Block: true}}}, // only the first gamepad counts
+		{other, [2]sim.Input{{Move: sim.Vec{X: 1}, Shoot: true, Block: true}, {Pass: true, Lunge: true}}},
+		{pad, [2]sim.Input{{Move: sim.Vec{X: 1}, Pass: true, Lunge: true}, {Shoot: true, Block: true}}},
+		{keyboard, [2]sim.Input{{Shoot: true, Block: true}, {Move: sim.Vec{X: 1}}}},
+		{other + 1, [2]sim.Input{{Move: sim.Vec{X: 1}, Shoot: true, Block: true}}}, // unplugged
 	} {
 		b := assign(readings, tt.second)
 		if b.play != tt.want {

@@ -169,3 +169,31 @@ func TestLosingFocusPauses(t *testing.T) {
 		t.Error("paused in the menu")
 	}
 }
+
+func TestBlockAndPause(t *testing.T) {
+	block := sim.Input{Block: true}
+	resume := func(during sim.Input) buttons {
+		return buttons{start: true, play: [maxPeople]sim.Input{during}}
+	}
+	held := buttons{play: [maxPeople]sim.Input{block}}
+
+	g := newGame(0)
+	tap(g, pressStart)
+	g.update(resume(block))
+	g.update(held)
+	if g.paused || g.match.Players[0].Blocking {
+		t.Error("a press while paused blocked after resuming")
+	}
+	tap(g, held)
+	if !g.match.Players[0].Blocking {
+		t.Error("the next press did not block")
+	}
+
+	g.update(resume(block)) // pauses
+	g.update(held)
+	g.update(resume(block))
+	g.update(held)
+	if g.paused || !g.match.Players[0].Blocking {
+		t.Error("a block held all through the pause ended")
+	}
+}

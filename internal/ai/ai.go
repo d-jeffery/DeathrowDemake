@@ -32,6 +32,11 @@ const (
 	closeFoe      = 80                     // an attacker this close comes before other duties
 	helpRange     = 120                    // how far teammates come to help from
 
+	protectChance = 0.003 // per tick and point of defence, of blocking or rolling away from an attack
+	breakChance   = 0.2   // per tick, of hitting a carrier who blocks
+	blockTime     = 15    // how long a block is held
+	dodgeTime     = 20    // a Deathrow this many ticks away is dodged
+
 	keeperDepth = 26    // how far in front of the hoop the goalkeeper stands
 	keeperReach = 75    // how far from the hoop the goalkeeper goes for the disc
 	guardChance = 0.005 // per tick and point of defence, of the goalkeeper tackling a carrier near the hoop
@@ -72,6 +77,8 @@ type mind struct {
 	aim       sim.Vec
 	aimOffset float64
 	charge    int
+	// blocking is how much longer the player holds a block.
+	blocking int
 	// gamble means finishing the charge even with an opponent closing in.
 	gamble bool
 }
@@ -116,8 +123,9 @@ func (b *Brain) Inputs(m *sim.Match, humans []int, in []sim.Input) {
 		b.feel(m, i)
 		p := &m.Players[i]
 		if human[i] || !p.CanAct() {
-			// A carrier punched while charging goes on with the same shot.
-			if human[i] || m.Disc.Holder != i || p.Charge == 0 {
+			// A carrier punched while charging goes on with the same shot, and
+			// one who has rolled remembers how long they have had the disc.
+			if human[i] || m.Disc.Holder != i || (p.Charge == 0 && p.Recover == 0) {
 				b.minds[i] = mind{}
 			}
 			continue
@@ -167,6 +175,12 @@ func (b *Brain) play(m *sim.Match, human people, i int) sim.Input {
 	team := m.Teams[p.Team]
 	carrying := m.Disc.Holder == i
 
+	if in, ok := b.protect(m, human, i); ok {
+		if carrying {
+			md.held++
+		}
+		return in
+	}
 	md.wait--
 	md.spotTicks--
 	if md.effortTicks--; md.effortTicks <= 0 {
@@ -197,6 +211,62 @@ func (b *Brain) play(m *sim.Match, human people, i int) sim.Input {
 		b.decideCarrier(m, human, i)
 	}
 	return b.actCarrier(m, i)
+}
+
+// protect blocks or rolls away when an attack on player i is under way. It
+// returns false if they carry on with what they were doing.
+func (b *Brain) protect(m *sim.Match, human people, i int) (sim.Input, bool) {
+	md := &b.minds[i]
+	p := &m.Players[i]
+	if md.blocking > 0 {
+		md.blocking--
+		return sim.Input{Block: true}, true
+	}
+	if p.Roll > 0 || p.Lunge > 0 || p.Attack != sim.NoMove || p.Charge > 0 || md.held > maxHold {
+		return sim.Input{}, false
+	}
+	carrying := m.Disc.Holder == i
+	alert := protectChance * float64(m.Teams[p.Team].Defence)
+	roll := func(away sim.Vec) (sim.Input, bool) {
+		// Not straight back, where the attacker is heading too.
+		side := 0.8
+		if b.chance(0.5) {
+			side = -side
+		}
+		return sim.Input{Move: rotate(unit(away), side), Block: true}, true
+	}
+
+	for j := range m.Players {
+		foe := &m.Players[j]
+		if foe.Team == p.Team || foe.Out {
+			continue
+		}
+		away := p.Pos.Sub(foe.Pos)
+		// Punches don't stop a carrier, but slowing down for them would.
+		hit := foe.WindingUp() && m.Target(j, foe.Attack) == i && !(carrying && foe.Attack == sim.Punch)
+		lunge := foe.Lunge > 0 && carrying && away.Len() < lungeRange
+		if !hit && !lunge || !b.chance(alert) {
+			continue
+		}
+		if foe.Attack == sim.Punch {
+			md.blocking = blockTime
+			return sim.Input{Block: true}, true
+		}
+		return roll(away)
+	}
+
+	// The goalkeeper stays, or the shot would go in.
+	d := &m.Disc
+	if d.Deathrow && !isKeeper(m, human, i) {
+		to := p.Pos.Sub(d.Pos)
+		ahead := to.X*d.Vel.X + to.Y*d.Vel.Y
+		speed := math.Hypot(d.Vel.X, d.Vel.Y)
+		beside := math.Abs(to.X*d.Vel.Y-to.Y*d.Vel.X) / speed
+		if ahead > 0 && ahead < dodgeTime*speed*speed && beside < sim.PlayerRadius+sim.DiscRadius && b.chance(alert) {
+			return sim.Input{Move: rotate(unit(d.Vel), math.Pi/2), Block: true}, true
+		}
+	}
+	return sim.Input{}, false
 }
 
 // decide picks the role of a player without the disc.
@@ -379,6 +449,10 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 				// The longer the chance lasts, the likelier the swing.
 				md.beside++
 				in.Attack = b.chance(eager*0.6 + 0.0005*float64(md.beside))
+				if m.Players[h].Blocking {
+					// Only the kick at the end of a combo breaks a block.
+					in.Attack = b.chance(breakChance)
+				}
 			} else {
 				md.beside = 0
 				in.Lunge = dist(p.Pos, prey) < lungeRange && b.chance(eager)

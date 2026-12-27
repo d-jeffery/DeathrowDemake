@@ -40,6 +40,19 @@ type person struct {
 	player int
 	// shootHeld is whether shoot was held on the previous tick.
 	shootHeld bool
+	// blockHeld is the same for block. blockStale means that it has been held
+	// since before the person could use it, so that it does nothing until they
+	// let go.
+	blockHeld, blockStale bool
+}
+
+// take gives the person another player. A block button they are holding would
+// make that one roll at once.
+func (p *person) take(player int) {
+	if player != p.player {
+		p.player = player
+		p.blockStale = p.blockHeld
+	}
 }
 
 // newControls puts one person on each of the given teams.
@@ -76,14 +89,17 @@ func (c *controls) next(m *sim.Match, people []sim.Input) []sim.Input {
 			continue
 		}
 		in := &people[k]
+		p.blockHeld = in.Block
 		if m.Disc.Holder != p.player {
 			if in.Pass {
-				p.player = c.switchTarget(m, k)
+				p.take(c.switchTarget(m, k))
 				in.Pass = false
 			}
 			in.Attack = in.Shoot && !p.shootHeld
 		}
 		p.shootHeld = in.Shoot
+		p.blockStale = p.blockStale && in.Block
+		in.Block = in.Block && !p.blockStale
 		driven = append(driven, p.player)
 	}
 
@@ -99,11 +115,14 @@ func (c *controls) next(m *sim.Match, people []sim.Input) []sim.Input {
 	return c.inputs
 }
 
-// wait stands in for next while the match is paused. It keeps a shoot button
-// pressed meanwhile from attacking once play resumes.
+// wait stands in for next while the match is paused. It keeps a shoot or block
+// button pressed meanwhile from doing anything once play resumes.
 func (c *controls) wait(people []sim.Input) {
 	for k := range c.people {
-		c.people[k].shootHeld = people[k].Shoot
+		p, in := &c.people[k], people[k]
+		p.shootHeld = in.Shoot
+		p.blockStale = in.Block && (p.blockStale || !p.blockHeld)
+		p.blockHeld = in.Block
 	}
 }
 
@@ -131,7 +150,7 @@ func (c *controls) update(m *sim.Match) {
 		if p.player == sim.NoPlayer || !m.Players[p.player].Out {
 			continue
 		}
-		p.player = c.switchTarget(m, k)
+		p.take(c.switchTarget(m, k))
 		if !m.Players[p.player].Out {
 			continue
 		}
@@ -139,7 +158,7 @@ func (c *controls) update(m *sim.Match) {
 		p.player = sim.NoPlayer
 		for i := range m.Players {
 			if m.Players[i].Team == p.team && !m.Players[i].Out && c.personAt(i) == nobody {
-				p.player = i
+				p.take(i)
 				break
 			}
 		}
@@ -154,7 +173,7 @@ func (c *controls) update(m *sim.Match) {
 	if h != sim.NoPlayer {
 		if c.personAt(h) == nobody {
 			if k := c.takesOver(m, h); k != nobody {
-				c.people[k].player = h
+				c.people[k].take(h)
 			}
 		}
 		c.passer = nobody
@@ -257,6 +276,7 @@ func merge(a, b sim.Input) sim.Input {
 		Pass:  a.Pass || b.Pass,
 		Shoot: a.Shoot || b.Shoot,
 		Lunge: a.Lunge || b.Lunge,
+		Block: a.Block || b.Block,
 	}
 }
 
@@ -301,6 +321,7 @@ func readKeyboard() sim.Input {
 	in.Pass = inpututil.IsKeyJustPressed(ebiten.KeyJ) || inpututil.IsKeyJustPressed(ebiten.KeyZ)
 	in.Shoot = anyPressed(ebiten.KeyK, ebiten.KeyX)
 	in.Lunge = inpututil.IsKeyJustPressed(ebiten.KeyL) || inpututil.IsKeyJustPressed(ebiten.KeyC)
+	in.Block = anyPressed(ebiten.KeyI, ebiten.KeyV)
 	return in
 }
 
@@ -326,6 +347,7 @@ func readGamepad(id ebiten.GamepadID) sim.Input {
 	in.Pass = inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightBottom)
 	in.Shoot = ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonRightLeft)
 	in.Lunge = inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightTop)
+	in.Block = ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonRightRight)
 	return in
 }
 
