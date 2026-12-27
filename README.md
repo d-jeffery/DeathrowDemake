@@ -48,7 +48,7 @@ Player 1 leads the red team and has a yellow ring. Player 2 leads the blue team,
 
 - **Only shots score.** Passes go under the hoop. Passes find a teammate by themselves, but shots go exactly where you face.
 - **Get close or charge up:** the disc slows down as it flies, and a slow shot is easy to catch. A light tap stops scoring before it gets halfway across the court.
-- **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down for three seconds and loses some health, teammates included, and strong teams hit harder. The disc drops close by, so be quick to pick it up. You barely move during the second half of the charge, and opponents come for you near the end, so find some space first. Hold it too long and you hurt and stun yourself.
+- **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down for almost two seconds and loses some health, teammates included, and strong teams hit harder. The disc drops close by, so be quick to pick it up. You barely move during the second half of the charge, and opponents come for you near the end. A computer teammate nearby tries to knock over whoever is closest to you, but finding some space first helps. Hold it too long and you hurt and stun yourself.
 - **Getting the disc:** a kick or a lunge knocks it loose; punches don't.
 - **Lunge at anyone:** it knocks down the first opponent it reaches, with or without the disc, for longer if your team is strong. It does no damage, and a miss leaves you open for a moment.
 - **Guard the hoop yourself:** while you stay close to it, your goalkeeper leaves it to you and joins the play.

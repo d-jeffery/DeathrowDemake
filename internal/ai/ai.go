@@ -47,7 +47,11 @@ const (
 
 	crowdRange  = 90  // opponents this close to their hoop crowd it
 	clearFrom   = 350 // how near to the hoop the carrier is when teammates make room
-	clearChance = 0.6 // per tick, of lunging at a crowding opponent in reach
+	clearChance = 0.6 // per tick, of lunging at an opponent in reach who is in the way
+
+	protectFrom = 35    // ticks of charging after which teammates protect the carrier
+	threatRange = 60.0  // opponents this close to the carrier threaten them
+	escortRange = 120.0 // how near to such an opponent a teammate is who goes for them
 )
 
 type role int
@@ -342,7 +346,11 @@ func (b *Brain) decide(m *sim.Match, human people, i int) {
 		home := homeSpot(i)
 		md.target = sim.Vec{X: home.X + (disc.X-sim.CourtWidth/2)*0.6, Y: home.Y + (disc.Y-home.Y)*0.2}
 	case m.Players[holder].Team == p.Team:
-		if foe := crowding(m, p.Team); foe != sim.NoPlayer {
+		foe := b.threat(m, human, i)
+		if foe == sim.NoPlayer {
+			foe = crowding(m, p.Team)
+		}
+		if foe != sim.NoPlayer {
 			md.role, md.foe = roleClear, foe
 			return
 		}
@@ -399,6 +407,40 @@ func crowding(m *sim.Match, team int) int {
 		return sim.NoPlayer
 	}
 	return front
+}
+
+// threat returns the opponent nearest to a teammate who has been charging for a while, if
+// player i is the one to stop them. Only the nearest AI teammate who is helping
+// goes, so that others stay open for a pass. Otherwise it is sim.NoPlayer.
+func (b *Brain) threat(m *sim.Match, human people, i int) int {
+	carrier := &m.Players[m.Disc.Holder]
+	if carrier.Charge < protectFrom {
+		return sim.NoPlayer
+	}
+	foe, foeDist := sim.NoPlayer, threatRange
+	for j := range m.Players {
+		o := &m.Players[j]
+		if d := dist(o.Pos, carrier.Pos); o.Team != carrier.Team && o.CanAct() && d < foeDist {
+			foe, foeDist = j, d
+		}
+	}
+	if foe == sim.NoPlayer {
+		return sim.NoPlayer
+	}
+	escort, escortDist := sim.NoPlayer, escortRange
+	for j := range m.Players {
+		p := &m.Players[j]
+		if j == m.Disc.Holder || p.Team != carrier.Team || human[j] || !p.CanAct() || !b.minds[j].helping || isKeeper(m, human, j) {
+			continue
+		}
+		if d := dist(p.Pos, m.Players[foe].Pos); d < escortDist {
+			escort, escortDist = j, d
+		}
+	}
+	if escort != i {
+		return sim.NoPlayer
+	}
+	return foe
 }
 
 // openSpot looks for a place ahead of the carrier where a pass can arrive.
