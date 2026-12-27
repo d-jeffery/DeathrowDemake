@@ -6,6 +6,10 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+Play against a friend, block and roll, and hit harder with Deathrows.
+
 ### Added
 
 - Two players against each other on one computer, with the keyboard and a gamepad or two gamepads; press L, C or Y on the second device in the menu to join
@@ -81,6 +85,7 @@ The first release.
 - Keyboard and gamepad, including the D-pad
 - Windows and browser versions
 
-[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/d-jeffery/DeathrowDemake/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/d-jeffery/DeathrowDemake/releases/tag/v0.1.0
