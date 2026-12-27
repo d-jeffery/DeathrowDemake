@@ -81,6 +81,7 @@ const (
 	// lies during a countdown.
 	panelMinWidth = 84
 	panelHeight   = 34
+	panelLine     = 14
 	panelY        = ScreenHeight/2 - 46
 )
 
@@ -88,16 +89,22 @@ const (
 func (g *Game) drawText(screen *ebiten.Image) {
 	m := g.match
 	title, detail := announcement(m)
+	extra := ""
 	if g.paused {
 		title, detail = "Paused", pauseHelp
 		if g.lostGamepad {
 			title = "Paused (gamepad disconnected)"
 		}
+		extra = g.swapHint()
 	}
 	if title != "" {
 		// Drawn before any text, so that shapes and text each stay in one batch.
 		width := float32(max(panelMinWidth, glyphWidth*(max(len(title), len(detail))+3)))
-		vector.FillRect(screen, (ScreenWidth-width)/2, panelY, width, panelHeight, barColor, false)
+		height := float32(panelHeight)
+		if extra != "" {
+			height += panelLine
+		}
+		vector.FillRect(screen, (ScreenWidth-width)/2, panelY, width, height, barColor, false)
 	}
 	home := fmt.Sprintf("%s %d", m.Teams[0].Name, m.Score[0])
 	ebitenutil.DebugPrintAt(screen, home, ScreenWidth/2-glyphWidth*(len(home)+1), 4)
@@ -105,10 +112,23 @@ func (g *Game) drawText(screen *ebiten.Image) {
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%d %s", m.Score[1], m.Teams[1].Name), ScreenWidth/2+glyphWidth, 4)
 	printCentred(screen, fmt.Sprintf("Round %d  %s", m.Round, clockText(m.Clock)), 18)
 	printCentred(screen, title, panelY+2)
-	printCentred(screen, detail, panelY+16)
+	printCentred(screen, detail, panelY+2+panelLine)
+	printCentred(screen, extra, panelY+2+2*panelLine)
 }
 
 var pauseHelp = "Enter/Start: resume  Esc/Back: menu  " + lungeButton.name() + ": help"
+
+// swapHint returns the pause screen's line about swapping gamepads. It is empty
+// if there is nothing to swap.
+func (g *Game) swapHint() string {
+	switch {
+	case !g.canSwap:
+		return ""
+	case g.swapped:
+		return "Gamepads swapped. " + passButton.name() + ": swap back"
+	}
+	return passButton.name() + ": swap gamepads"
+}
 
 // announcement returns the two lines to show over the court between rounds and
 // after the match. They are empty during play.

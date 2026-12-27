@@ -13,6 +13,10 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 - A team's strength adds less to its damage, so Demons hit less hard compared with other teams. In return, their computer players work together a little better
 - The computer's players hit back more often instead of running away, punch you less while you carry the disc, and lunge at you when a Deathrow is nearly charged
 
+### Fixed
+
+- Two people whose gamepads both disconnected could end up controlling each other's players. Press J or A on the pause screen to swap the gamepads back
+
 ## [0.3.0] - 2026-12-26
 
 Play against a friend, block and roll, and hit harder with Deathrows.
