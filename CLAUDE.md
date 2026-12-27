@@ -140,7 +140,7 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 - Carriers move at half speed while charging, and at a fifth from `lateCharge` on (`chargingScale`). With the shorter stun, that brings the same bot to 36% and 49%. Slowing the whole charge instead ruins ordinary aimed shots. A longer `FullCharge` makes Deathrows stronger, because it also weakens every shot before it.
 - `deathrowDamage` scales with the thrower's Strength, and small changes matter a lot. With 6, the bot that fights and shoots Deathrows wins 53% as Marines. In shorter runs it won about 69% with 7, 82% with 10 and 92% with 15, because every knockout makes the next goal easier. It hardly affects matches between AI teams, who seldom shoot Deathrows.
 - Overcharging costs a fixed `overchargeDamage`. No bot or AI player ever overcharges, so the playtest can't judge that value.
-- `Match.Impacts` counts those hits, and the front end starts its explosion when the count changes. The explosion is only visual.
+- `Match.Explosions` counts Deathrows that hit someone or are overcharged, and the front end starts its explosion when the count changes. The explosion is only visual.
 - The harder an ordinary shot, the closer a player must be to catch it (`ShotReach`).
 - After a goal the hoop ejects the disc toward the centre spot. Nobody can touch it for the first second (`Disc.Eject`); with less, the scoring team could shoot again at once.
 - Contacts are resolved in order along the disc's path within a tick, so a player in front of the hoop blocks the goal.

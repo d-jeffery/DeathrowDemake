@@ -94,6 +94,7 @@ func (m *Match) carry(i int, in Input) {
 			m.release(i, DiscLoose, Vec{})
 			p.stun(overchargeStun)
 			p.hurt(overchargeDamage)
+			m.explode()
 		}
 		return
 	}
@@ -234,9 +235,15 @@ func (m *Match) impact(from, to Vec, goalAt float64) bool {
 		}
 	}
 	d.loosen(bounceKeep)
-	m.Impacts++
-	m.ImpactPos = d.Pos
+	m.explode()
 	return true
+}
+
+// explode records a Deathrow going off where the disc is. This has no effect on
+// play.
+func (m *Match) explode() {
+	m.Explosions++
+	m.ExplosionPos = m.Disc.Pos
 }
 
 // eject throws the disc out of a hoop so that it comes to rest in the centre

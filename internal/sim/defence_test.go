@@ -122,8 +122,8 @@ func TestDeathrowGoesThroughBlockAndPastRoll(t *testing.T) {
 			m.Step([]Input{{}, block})
 		}
 		p := m.Players[1]
-		if hit := p.Stun > 0 && p.Health < MaxHealth; hit == rolling || (m.Impacts == 1) == rolling {
-			t.Errorf("rolling %v: hit %v, %d impacts", rolling, hit, m.Impacts)
+		if hit := p.Stun > 0 && p.Health < MaxHealth; hit == rolling || (m.Explosions == 1) == rolling {
+			t.Errorf("rolling %v: hit %v, %d explosions", rolling, hit, m.Explosions)
 		}
 	}
 }

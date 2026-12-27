@@ -192,6 +192,15 @@ func TestOverchargeStunsCarrier(t *testing.T) {
 	if m.Disc.State != DiscLoose || m.Disc.Holder != NoPlayer || m.Disc.Vel != (Vec{}) {
 		t.Errorf("disc = %+v, want dropped", m.Disc)
 	}
+	if m.Explosions != 1 || m.ExplosionPos != m.Disc.Pos {
+		t.Errorf("%d explosions at %v, want 1 at %v", m.Explosions, m.ExplosionPos, m.Disc.Pos)
+	}
+
+	m = setup(Player{Pos: Vec{300, 100}, Facing: right})
+	shoot(m, Overcharge-1)
+	if m.Explosions != 0 {
+		t.Error("a shot fired in time exploded")
+	}
 }
 
 func TestOrdinaryShotIsCaught(t *testing.T) {
@@ -218,19 +227,19 @@ func TestDeathrowEndsAtFirstPlayer(t *testing.T) {
 			shoot(m, FullCharge)
 			for range 20 {
 				m.Step(nil)
-				if m.Impacts > 0 {
+				if m.Explosions > 0 {
 					break
 				}
 			}
 			d := m.Disc
-			if m.Impacts != 1 || m.Players[1].Stun != deathrowStun || m.ImpactPos != d.Pos {
-				t.Fatalf("impacts %d at %v, stun %d", m.Impacts, m.ImpactPos, m.Players[1].Stun)
+			if m.Explosions != 1 || m.Players[1].Stun != deathrowStun || m.ExplosionPos != d.Pos {
+				t.Fatalf("explosions %d at %v, stun %d", m.Explosions, m.ExplosionPos, m.Players[1].Stun)
 			}
 			if d.State != DiscLoose || d.Deathrow || d.Vel.Sub(Vec{-maxShotSpeed * bounceKeep, 0}).Len() > 1e-6 {
 				t.Errorf("disc = %+v, want loose, coming straight back at half speed", d)
 			}
 			steps(m, 40, Input{})
-			if m.Impacts != 1 || m.Players[2].Stun != 0 || m.Score != [2]int{} {
+			if m.Explosions != 1 || m.Players[2].Stun != 0 || m.Score != [2]int{} {
 				t.Error("the disc did more after its first hit")
 			}
 		}
@@ -249,8 +258,8 @@ func TestDeathrowDamage(t *testing.T) {
 			m.Teams[0].Strength, m.Teams[1].Strength = tt.strength, 10
 			shoot(m, FullCharge)
 			steps(m, 15, Input{})
-			if m.Impacts != 1 {
-				t.Fatalf("%d impacts, want 1", m.Impacts)
+			if m.Explosions != 1 {
+				t.Fatalf("%d explosions, want 1", m.Explosions)
 			}
 			if got := MaxHealth - m.Players[1].Health; got != tt.want {
 				t.Errorf("team %d lost %d health to strength %d, want %d", team, got, tt.strength, tt.want)
@@ -331,8 +340,8 @@ func TestDeathrowPassesOverStunnedPlayers(t *testing.T) {
 	)
 	shoot(m, FullCharge)
 	steps(m, 40, Input{})
-	if m.Impacts != 0 || m.Score != [2]int{1, 0} {
-		t.Errorf("impacts %d, score %v; want a goal over the player on the floor", m.Impacts, m.Score)
+	if m.Explosions != 0 || m.Score != [2]int{1, 0} {
+		t.Errorf("explosions %d, score %v; want a goal over the player on the floor", m.Explosions, m.Score)
 	}
 }
 
@@ -347,8 +356,8 @@ func TestDeathrowHitsTwoAtOnce(t *testing.T) {
 	if m.Players[1].Health != m.Players[2].Health {
 		t.Errorf("health %d and %d, want the same damage", m.Players[1].Health, m.Players[2].Health)
 	}
-	if m.Players[1].Stun == 0 || m.Players[1].Stun != m.Players[2].Stun || m.Impacts != 1 {
-		t.Errorf("stuns %d and %d, impacts %d; want both down from one impact", m.Players[1].Stun, m.Players[2].Stun, m.Impacts)
+	if m.Players[1].Stun == 0 || m.Players[1].Stun != m.Players[2].Stun || m.Explosions != 1 {
+		t.Errorf("stuns %d and %d, explosions %d; want both down from one impact", m.Players[1].Stun, m.Players[2].Stun, m.Explosions)
 	}
 	if v := m.Disc.Vel; v.X >= 0 || math.Abs(v.Y) > 1e-6 {
 		t.Errorf("velocity %v, want straight back", v)
@@ -511,7 +520,7 @@ func TestDeathrowKnocksDownGoalkeeper(t *testing.T) {
 	)
 	shoot(m, FullCharge)
 	steps(m, 30, Input{})
-	if m.Impacts != 1 || m.Players[1].Stun == 0 || m.Disc.Holder != NoPlayer || m.Score != [2]int{} {
-		t.Errorf("impacts %d, stun %d, holder %d, score %v; want the goalkeeper down and no goal", m.Impacts, m.Players[1].Stun, m.Disc.Holder, m.Score)
+	if m.Explosions != 1 || m.Players[1].Stun == 0 || m.Disc.Holder != NoPlayer || m.Score != [2]int{} {
+		t.Errorf("explosions %d, stun %d, holder %d, score %v; want the goalkeeper down and no goal", m.Explosions, m.Players[1].Stun, m.Disc.Holder, m.Score)
 	}
 }

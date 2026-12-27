@@ -50,10 +50,10 @@ type flash struct {
 
 const flashTicks = 5
 
-// blast is the explosion where a Deathrow last hit a player.
+// blast is the explosion where a Deathrow last went off.
 type blast struct {
-	impacts int // impacts seen so far
-	ticks   int // ticks left
+	seen  int // explosions seen so far
+	ticks int // ticks left
 }
 
 const blastTicks = 20
@@ -182,8 +182,8 @@ func (g *Game) step(people ...sim.Input) {
 	g.controls.update(g.match)
 	g.camera.follow(g.match.Disc.Pos)
 	g.blast.ticks = max(0, g.blast.ticks-1)
-	if n := g.match.Impacts; n != g.blast.impacts {
-		g.blast = blast{impacts: n, ticks: blastTicks}
+	if n := g.match.Explosions; n != g.blast.seen {
+		g.blast = blast{seen: n, ticks: blastTicks}
 	}
 	for i := range g.match.Players {
 		f := &g.flashes[i]
