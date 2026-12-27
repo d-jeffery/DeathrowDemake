@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"deathrowdemake/internal/sim"
 )
 
@@ -277,5 +279,72 @@ func TestGamepadLostOnResume(t *testing.T) {
 	g.update(buttons{start: true, lostGamepad: true})
 	if g.paused || g.lostGamepad {
 		t.Error("start should resume even if a gamepad disconnects on the same tick")
+	}
+}
+
+// TestStartWithoutAGamepad starts matches from the menu and after another match,
+// with some of the devices that people joined on.
+func TestStartWithoutAGamepad(t *testing.T) {
+	const pad1, pad2, new2 = firstGamepad, firstGamepad + 1, firstGamepad + 5
+	for _, tt := range []struct {
+		name string
+		// second is the device the second person joined on.
+		second device
+		// connected lists the gamepads there are, and added those that have
+		// just been connected.
+		connected, added []device
+		paused           bool
+	}{
+		{"second's gone", pad2, []device{pad1}, nil, true},
+		{"second's gone, first on the keyboard", pad2, nil, nil, true},
+		{"first's gone, second on the keyboard", keyboard, nil, nil, true},
+		{"second's back", pad2, []device{pad1, pad2}, []device{pad2}, false},
+		{"second's back with another number", pad2, []device{pad1, new2}, []device{new2}, false},
+		{"gamepad each", pad2, []device{pad1, pad2}, nil, false},
+		{"second on the keyboard", keyboard, []device{pad1}, nil, false},
+		{"one person on the keyboard", noDevice, nil, nil, false},
+		{"one person with a gamepad", noDevice, []device{pad1}, nil, false},
+	} {
+		// tick updates the game with these devices. Start is on the keyboard.
+		tick := func(g *Game, start bool, added []device) {
+			readings := []reading{{device: keyboard, start: start}}
+			for _, d := range tt.connected {
+				readings = append(readings, reading{device: d})
+			}
+			var ids []ebiten.GamepadID
+			for _, d := range added {
+				ids = append(ids, ebiten.GamepadID(d-firstGamepad))
+			}
+			g.update(g.sample(readings, ids, func(ebiten.GamepadID) bool { return false }))
+		}
+
+		menu := openTestMenu()
+		menu.menu.side = 1
+		rematch := playing()
+		rematch.match.Over = true
+		for from, g := range map[string]*Game{"menu": menu, "rematch": rematch} {
+			g.second = tt.second
+			tick(g, false, tt.added)
+			tick(g, true, nil)
+			if g.match == nil || g.over() {
+				t.Fatalf("%s, %s: no new match", tt.name, from)
+			}
+			if g.paused != tt.paused || g.lostGamepad != tt.paused {
+				t.Errorf("%s, %s: paused %v, gamepad lost %v; want %v", tt.name, from, g.paused, g.lostGamepad, tt.paused)
+			}
+			if !tt.paused {
+				continue
+			}
+			countdown := g.match.Break
+			tick(g, false, nil)
+			if g.match.Break != countdown {
+				t.Errorf("%s, %s: the countdown runs during the pause", tt.name, from)
+			}
+			tick(g, true, nil)
+			tick(g, false, nil)
+			if g.paused || g.match.Break != countdown-1 {
+				t.Errorf("%s, %s: start did not begin the countdown", tt.name, from)
+			}
+		}
 	}
 }
