@@ -8,9 +8,11 @@ const NoPlayer = -1
 // Shot timing, in ticks.
 const (
 	// FullCharge is the charge at which a shot becomes a Deathrow.
-	FullCharge = 60
+	FullCharge = 75
+	// hardCharge is the charge from which a shot is as fast as it gets.
+	hardCharge = 60
 	// Overcharge is the charge at which the carrier is stunned.
-	Overcharge = 105
+	Overcharge = 120
 
 	overchargeStun = 90
 	deathrowStun   = 100
@@ -294,7 +296,7 @@ func ShotReach(charge int, flown float64) float64 {
 }
 
 func shotSpeed(charge int) float64 {
-	power := min(float64(charge)/FullCharge, 1)
+	power := min(float64(charge)/hardCharge, 1)
 	return minShotSpeed + (maxShotSpeed-minShotSpeed)*power
 }
 

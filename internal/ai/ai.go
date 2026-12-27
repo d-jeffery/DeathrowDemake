@@ -32,12 +32,12 @@ const (
 	closeFoe      = 80                     // an attacker this close comes before other duties
 	helpRange     = 120                    // how far teammates come to help from
 
-	protectChance = 0.003 // per tick and point of defence, of blocking or rolling away from an attack
-	nearlyCharged = 45    // a charge this long is about to become a Deathrow
-	lateEagerness = 9     // how many times likelier the carrier is lunged at from then on
-	breakChance   = 0.2   // per tick, of hitting a carrier who blocks
-	blockTime     = 15    // how long a block is held
-	dodgeTime     = 20    // a Deathrow this many ticks away is dodged
+	protectChance = 0.003               // per tick and point of defence, of blocking or rolling away from an attack
+	nearlyCharged = sim.FullCharge - 15 // a charge this long is about to become a Deathrow
+	lateEagerness = 9                   // how many times likelier the carrier is lunged at from then on
+	breakChance   = 0.2                 // per tick, of hitting a carrier who blocks
+	blockTime     = 15                  // how long a block is held
+	dodgeTime     = 20                  // a Deathrow this many ticks away is dodged
 
 	keeperDepth = 26    // how far in front of the hoop the goalkeeper stands
 	keeperReach = 75    // how far from the hoop the goalkeeper goes for the disc

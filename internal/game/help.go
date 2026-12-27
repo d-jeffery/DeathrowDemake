@@ -58,9 +58,9 @@ var helpPages = []helpPage{
 		"  player who has it. Punches don't do that.",
 	}},
 	{"Fighting", []string{
-		"- Deathrow: hold a shot for a second, until the",
-		"  disc pulses green. It hurts and knocks down the",
-		"  first player it hits, teammates included.",
+		"- Deathrow: hold a shot until the disc pulses",
+		"  green. It hurts and knocks down the first",
+		"  player it hits, teammates included.",
 		"- Hold it too long and you hurt yourself.",
 		"- A lunge knocks down any opponent it reaches,",
 		"  but a miss leaves you open for a moment.",
