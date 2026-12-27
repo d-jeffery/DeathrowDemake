@@ -16,7 +16,7 @@ const windowScale = 3
 
 func main() {
 	home := teamFlag("home", "seacats", "your team")
-	away := teamFlag("away", "demons", "the opposing team")
+	away := teamFlag("away", "blackdragons", "the opposing team")
 	flag.Parse()
 
 	ebiten.SetWindowTitle("Deathrow Demake")
