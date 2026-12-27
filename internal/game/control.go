@@ -2,16 +2,12 @@ package game
 
 import (
 	"math"
-	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"deathrowdemake/internal/ai"
 	"deathrowdemake/internal/sim"
 )
-
-const stickDeadZone = 0.2
 
 // maxPeople is how many humans can play at once.
 const maxPeople = 2
@@ -215,24 +211,6 @@ type buttons struct {
 	focused bool
 }
 
-func readDevices(pads []ebiten.GamepadID) []reading {
-	readings := []reading{{
-		device: keyboard,
-		in:     readKeyboard(),
-		start:  inpututil.IsKeyJustPressed(ebiten.KeyEnter),
-		back:   inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
-	}}
-	for _, id := range pads {
-		readings = append(readings, reading{
-			device: gamepad(id),
-			in:     readGamepad(id),
-			start:  inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterRight),
-			back:   inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterLeft),
-		})
-	}
-	return readings
-}
-
 // sample checks the old gamepad numbers for a loss before assigning this
 // tick's input to the people now playing on each device.
 func (g *Game) sample(readings []reading, added []ebiten.GamepadID, justDisconnected func(ebiten.GamepadID) bool) buttons {
@@ -306,69 +284,4 @@ func replaceLost(d device, connected []reading, added []ebiten.GamepadID) device
 		}
 	}
 	return gamepad(added[0])
-}
-
-// standardGamepads keeps the gamepads whose buttons Ebitengine knows.
-func standardGamepads(ids []ebiten.GamepadID) []ebiten.GamepadID {
-	return slices.DeleteFunc(ids, func(id ebiten.GamepadID) bool { return !ebiten.IsStandardGamepadLayoutAvailable(id) })
-}
-
-// readKeyboard and readGamepad read one device. controls.next works out what
-// the buttons mean.
-func readKeyboard() sim.Input {
-	var in sim.Input
-	if anyPressed(ebiten.KeyA, ebiten.KeyArrowLeft) {
-		in.Move.X--
-	}
-	if anyPressed(ebiten.KeyD, ebiten.KeyArrowRight) {
-		in.Move.X++
-	}
-	if anyPressed(ebiten.KeyW, ebiten.KeyArrowUp) {
-		in.Move.Y--
-	}
-	if anyPressed(ebiten.KeyS, ebiten.KeyArrowDown) {
-		in.Move.Y++
-	}
-	// Pass only on the press, so that holding the button does not pass again
-	// as soon as control moves to the receiver.
-	in.Pass = slices.ContainsFunc(passButton.keys[:], inpututil.IsKeyJustPressed)
-	in.Shoot = anyPressed(shootButton.keys[:]...)
-	in.Lunge = slices.ContainsFunc(lungeButton.keys[:], inpututil.IsKeyJustPressed)
-	in.Block = anyPressed(blockButton.keys[:]...)
-	return in
-}
-
-func readGamepad(id ebiten.GamepadID) sim.Input {
-	var in sim.Input
-	x := ebiten.StandardGamepadAxisValue(id, ebiten.StandardGamepadAxisLeftStickHorizontal)
-	y := ebiten.StandardGamepadAxisValue(id, ebiten.StandardGamepadAxisLeftStickVertical)
-	if math.Hypot(x, y) > stickDeadZone {
-		in.Move = sim.Vec{X: x, Y: y}
-	}
-	if ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonLeftLeft) {
-		in.Move.X--
-	}
-	if ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonLeftRight) {
-		in.Move.X++
-	}
-	if ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonLeftTop) {
-		in.Move.Y--
-	}
-	if ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonLeftBottom) {
-		in.Move.Y++
-	}
-	in.Pass = inpututil.IsStandardGamepadButtonJustPressed(id, passButton.button)
-	in.Shoot = ebiten.IsStandardGamepadButtonPressed(id, shootButton.button)
-	in.Lunge = inpututil.IsStandardGamepadButtonJustPressed(id, lungeButton.button)
-	in.Block = ebiten.IsStandardGamepadButtonPressed(id, blockButton.button)
-	return in
-}
-
-func anyPressed(keys ...ebiten.Key) bool {
-	for _, k := range keys {
-		if ebiten.IsKeyPressed(k) {
-			return true
-		}
-	}
-	return false
 }
