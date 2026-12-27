@@ -30,7 +30,9 @@ Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons d
 | L or C | Y | – | Lunge |
 | I or V | B | Hold to block; with a direction, roll | The same |
 
-In the menu, choose your team and then the opponent with up and down, and confirm with Enter, Start or the pass button. Escape or the gamepad's Back button returns to your team. During a match, Enter, Escape, Start or Back pauses, and so does switching to another window. Enter or Start then resumes, and Escape or Back opens the menu. A shot you were charging fires on resuming unless you hold shoot again.
+The game opens at the title. Choose Play or Help with up and down, and confirm with Enter, Start or the pass button. Help explains the controls and rules: turn its pages with left and right, and close it with Escape or the gamepad's Back button.
+
+Play opens the menu, where you choose your team and then the opponent in the same way. Escape or Back returns to your team, and from there to the title. During a match, Enter, Escape, Start or Back pauses, and so does switching to another window. Enter or Start then resumes, Escape or Back opens the menu, and L, C or Y opens the help. A shot you were charging fires on resuming unless you hold shoot again.
 
 The match also pauses if a gamepad in use disconnects. Player 2's gamepad counts as soon as they join. Player 1's gamepad counts straight away if player 2 has the keyboard. Otherwise it only counts once player 1 uses it to start or play the match. In a browser, press a button on the gamepad after reconnecting so the game can see it again.
 
@@ -64,7 +66,7 @@ cd DeathrowDemake
 go run .
 ```
 
-To skip the menu, choose the teams with `-home` (yours) and `-away`:
+To skip the title and menu, choose the teams with `-home` (yours) and `-away`:
 
 ```sh
 go run . -home marines -away blackdragons

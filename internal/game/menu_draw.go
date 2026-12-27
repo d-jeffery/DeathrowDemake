@@ -43,7 +43,7 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 		}
 	}
 
-	printCentred(screen, "DEATHROW DEMAKE", 4)
+	printCentred(screen, "Choose the teams", 4)
 	printCentred(screen, g.second.help(), 20)
 	for side, x := range menuColumns {
 		ebitenutil.DebugPrintAt(screen, g.second.titles()[side], x+4, menuTeamsY-20)
@@ -60,7 +60,7 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 // help names the buttons that matter now.
 func (m *menu) help() string {
 	if m.side == 0 {
-		return "Up/Down: team   Enter/Start: next"
+		return "Up/Down: team   Enter/Start: next   Esc: title"
 	}
 	return "Up/Down: team   Enter/Start: play   Esc: back"
 }
@@ -80,11 +80,11 @@ func (s second) titles() [2]string {
 func (s second) help() string {
 	switch {
 	case !s.joined():
-		return "Two players? Press L or Y on the second device"
+		return "Two players? Press " + lungeButton.name() + " on the second device"
 	case s.team == 0:
-		return "Playing together   Player 2, L or Y: leave"
+		return "Playing together   Player 2, " + lungeButton.name() + ": leave"
 	}
-	return "Against each other   Player 2, L or Y: team up"
+	return "Against each other   Player 2, " + lungeButton.name() + ": team up"
 }
 
 type menuStat struct {

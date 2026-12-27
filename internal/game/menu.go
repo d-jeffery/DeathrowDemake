@@ -15,12 +15,18 @@ type menu struct {
 	// teams holds the index in sim.Teams of each side's choice.
 	teams [2]int
 	// side is the one being chosen.
-	side int
-	// heldX and heldY are the directions held on the previous tick.
-	heldX, heldY int
-	// ready is false until the first tick has recorded what was already held.
-	ready bool
+	side  int
+	steps steps
 }
+
+// menuResult is what a tick in the menu leads to.
+type menuResult int
+
+const (
+	menuStay menuResult = iota
+	menuPlay
+	menuLeave
+)
 
 // newMenu opens the menu with the given teams selected.
 func newMenu(home, away sim.Team) *menu {
@@ -38,20 +44,9 @@ func newMenu(home, away sim.Team) *menu {
 // team is the choice of the given side.
 func (m *menu) team(side int) sim.Team { return sim.Teams[m.teams[side]] }
 
-// update applies one tick of input and reports whether to start the match.
-// Holding a direction moves only once.
-func (m *menu) update(in buttons) bool {
-	play := merge(in.play[0], in.play[1])
-	x, y := menuDir(play.Move)
-	movedX, movedY := x, y
-	if x == m.heldX || !m.ready {
-		movedX = 0
-	}
-	if y == m.heldY || !m.ready {
-		movedY = 0
-	}
-	m.heldX, m.heldY, m.ready = x, y, true
-
+// update applies one tick of input.
+func (m *menu) update(in buttons) menuResult {
+	movedX, movedY := m.steps.next(in)
 	if movedX != 0 {
 		m.side = (movedX + 1) / 2
 	}
@@ -60,14 +55,37 @@ func (m *menu) update(in buttons) bool {
 		m.teams[m.side] = (m.teams[m.side] + movedY + n) % n
 	}
 	switch {
+	case in.back && m.side == 0:
+		return menuLeave
 	case in.back:
 		m.side = 0
-	case (in.start || play.Pass) && m.side == 0:
+	case in.confirm() && m.side == 0:
 		m.side = 1
-	case in.start || play.Pass:
-		return true
+	case in.confirm():
+		return menuPlay
 	}
-	return false
+	return menuStay
+}
+
+// steps turns directions into single steps, so that holding one moves only once.
+type steps struct {
+	// heldX and heldY are the directions held on the previous tick.
+	heldX, heldY int
+	// ready is false until the first tick has recorded what was already held.
+	ready bool
+}
+
+// next returns the step to take this tick, which is zero for none.
+func (s *steps) next(in buttons) (x, y int) {
+	heldX, heldY := menuDir(in.anyone().Move)
+	if s.ready && heldX != s.heldX {
+		x = heldX
+	}
+	if s.ready && heldY != s.heldY {
+		y = heldY
+	}
+	s.heldX, s.heldY, s.ready = heldX, heldY, true
+	return x, y
 }
 
 // menuDir turns a movement into a single step along its longer axis.

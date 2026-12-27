@@ -17,10 +17,12 @@ const (
 
 // Game implements ebiten.Game and ebiten.FinalScreenDrawer.
 type Game struct {
-	// menu is open before a match, and nil during one. There is no match while
-	// it is open.
+	// Exactly one of title, menu and match is set.
+	title *title
 	menu  *menu
 	match *sim.Match
+	// help lies on top of the title or a paused match while it is open.
+	help *help
 	// paused stops the match until someone resumes it.
 	paused bool
 	// lostGamepad remembers a disconnection at or during this pause.
@@ -55,11 +57,11 @@ type blast struct {
 
 const blastTicks = 20
 
-// NewMenu starts in the menu, with the given teams selected.
-func NewMenu(home, away sim.Team, seed uint64) *Game {
+// NewTitle starts at the title. The given teams are selected in the menu.
+func NewTitle(home, away sim.Team, seed uint64) *Game {
 	ebiten.SetTPS(sim.TicksPerSecond)
 	g := &Game{}
-	g.openMenu(home, away, seed)
+	g.openTitle(home, away, seed)
 	return g
 }
 
@@ -90,6 +92,10 @@ func (g *Game) start(home, away sim.Team, seed uint64) {
 // higher, starts the other way round.
 func firstTeam(seed uint64) int { return int(seed % 2) }
 
+func (g *Game) openTitle(home, away sim.Team, seed uint64) {
+	*g = Game{title: &title{teams: [2]sim.Team{home, away}}, second: g.second, seed: seed}
+}
+
 func (g *Game) openMenu(home, away sim.Team, seed uint64) {
 	*g = Game{menu: newMenu(home, away), second: g.second, seed: seed}
 }
@@ -114,19 +120,38 @@ func (g *Game) Update() error {
 func (g *Game) update(in buttons) {
 	lostFocus := g.focused && !in.focused
 	g.focused = in.focused
-	switch {
-	case g.menu != nil:
-		g.second = g.second.join(in)
-		if g.menu.update(in) {
-			g.start(g.menu.team(0), g.menu.team(1), g.seed)
-		}
-	case g.paused:
+	if g.paused {
 		g.controls.wait(in.play[:])
 		g.lostGamepad = g.lostGamepad || in.lostGamepad
-		if in.start {
+	}
+	switch {
+	case g.help != nil:
+		if g.help.update(in) {
+			g.help = nil
+		}
+	case g.title != nil:
+		switch g.title.update(in) {
+		case titlePlay:
+			g.openMenu(g.title.teams[0], g.title.teams[1], g.seed)
+		case titleHelp:
+			g.help = &help{}
+		}
+	case g.menu != nil:
+		g.second = g.second.join(in)
+		switch g.menu.update(in) {
+		case menuPlay:
+			g.start(g.menu.team(0), g.menu.team(1), g.seed)
+		case menuLeave:
+			g.openTitle(g.menu.team(0), g.menu.team(1), g.seed)
+		}
+	case g.paused:
+		switch {
+		case in.start:
 			g.paused, g.lostGamepad = false, false
-		} else if in.back {
+		case in.back:
 			g.openMenu(g.match.Teams[0], g.match.Teams[1], g.seed+1)
+		case in.anyone().Lunge:
+			g.help = &help{}
 		}
 	case !g.over() && (in.start || in.back || lostFocus || in.lostGamepad):
 		g.controls.wait(in.play[:])
