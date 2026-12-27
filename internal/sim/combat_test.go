@@ -191,11 +191,27 @@ func TestStrengthScalesDamage(t *testing.T) {
 	damage := func(strength int) int {
 		m := ring(attacker(), rival(20))
 		m.Teams[0].Strength = strength
-		press(m, moves[Punch].windUp)
+		m.Players[0].combo, m.Players[0].comboPause = 2, comboPause
+		press(m, moves[Kick].windUp)
 		return MaxHealth - m.Players[1].Health
 	}
-	if weak, normal, strong := damage(1), damage(5), damage(10); weak != 1 || normal != 2 || strong != 3 {
-		t.Errorf("damage = %d, %d, %d; want 1, 2, 3", weak, normal, strong)
+	if weak, normal, strong := damage(1), damage(5), damage(10); weak != 12 || normal != 14 || strong != 17 {
+		t.Errorf("damage = %d, %d, %d; want 12, 14, 17", weak, normal, strong)
+	}
+}
+
+func TestTeammatesTakeLessDamage(t *testing.T) {
+	for combo, want := range []int{1, 1, 4} { // punch, punch, kick
+		mate := rival(20)
+		mate.Team = 0
+		m := ring(attacker(), mate)
+		m.Players[0].combo, m.Players[0].comboPause = combo, comboPause
+		move := m.Players[0].NextMove()
+		press(m, moves[move].windUp)
+		if v := m.Players[1]; v.Health != MaxHealth-want || v.Stun != moves[move].stun {
+			t.Errorf("move %d: lost %d health, stunned for %d; want %d and the usual stun %d",
+				move, MaxHealth-v.Health, v.Stun, want, moves[move].stun)
+		}
 	}
 }
 

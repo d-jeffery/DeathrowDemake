@@ -26,15 +26,15 @@ const (
 	swingChance   = 0.1                    // per tick, of throwing a punch or kick at a foe in reach
 	fightRange    = 40                     // a marked opponent this close may be attacked
 	pickTime      = 1 * sim.TicksPerSecond // how long a picked fight lasts
-	fleeChance    = 0.95                   // of backing off when hit, less 0.05 per point of strength
+	fleeChance    = 0.7                    // of backing off when hit, less 0.05 per point of strength
 	fleeTime      = 180                    // how long they stay away
-	hitBackChance = 0.6                    // per tick, of hitting back at an attacker in reach
+	hitBackChance = 0.9                    // per tick, of hitting back at an attacker in reach
 	closeFoe      = 80                     // an attacker this close comes before other duties
 	helpRange     = 120                    // how far teammates come to help from
 
 	protectChance = 0.003 // per tick and point of defence, of blocking or rolling away from an attack
 	nearlyCharged = 45    // a charge this long is about to become a Deathrow
-	lateEagerness = 10    // how many times likelier the carrier is attacked from then on
+	lateEagerness = 9     // how many times likelier the carrier is lunged at from then on
 	breakChance   = 0.2   // per tick, of hitting a carrier who blocks
 	blockTime     = 15    // how long a block is held
 	dodgeTime     = 20    // a Deathrow this many ticks away is dodged
@@ -486,13 +486,15 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 			prey := m.Players[h].Pos
 			in := sim.Input{Move: unit(prey.Sub(p.Pos))}
 			eager := 0.002 + 0.001*float64(m.Teams[p.Team].Defence)
-			if m.Players[h].Charge >= nearlyCharged {
-				eager *= lateEagerness
+			// Punches don't stop a charge, but lunges do.
+			if m.Players[h].Charge >= nearlyCharged && dist(p.Pos, prey) < lungeRange && b.chance(eager*lateEagerness) {
+				in.Lunge = true
+				return in
 			}
 			if b.canHit(m, i) {
 				// The longer the chance lasts, the likelier the swing.
 				md.beside++
-				in.Attack = b.chance(eager*0.6 + 0.0005*float64(md.beside))
+				in.Attack = b.chance(eager*0.3 + 0.00025*float64(md.beside))
 				if m.Players[h].Blocking {
 					// Only the kick at the end of a combo breaks a block.
 					in.Attack = b.chance(breakChance)

@@ -36,8 +36,8 @@ func TestBlock(t *testing.T) {
 	}{
 		{"punch", Punch, false, 0, 0},
 		{"punch on a carrier", Punch, true, 0, 0},
-		{"kick", Kick, false, 4, breakStun},
-		{"kick on a carrier", Kick, true, 4, breakStun},
+		{"kick", Kick, false, 7, breakStun},
+		{"kick on a carrier", Kick, true, 7, breakStun},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -53,7 +53,8 @@ Player 1 leads the red team and has a yellow ring. Player 2 leads the blue team,
 - **Lunge at anyone:** it knocks down the first opponent it reaches, with or without the disc, for longer if your team is strong. It does no damage, and a miss leaves you open for a moment.
 - **Guard the hoop yourself:** while you stay close to it, your goalkeeper leaves it to you and joins the play.
 - **Block or roll:** hold block while standing still to stop punches and lunges from the front. A blocked punch leaves the attacker open for a moment, but a kick still gets through. Add a direction to roll instead: nothing hits you during the roll, not even a Deathrow, but you need a moment to get up. Both cancel a shot you were charging.
-- **Look after your health.** Only a little comes back between rounds, and a player who runs out is gone for the rest of the match. You can hurt your own teammates too.
+- **Win by knockout:** kicks do by far the most damage, so finish the combo. Expect the others to hit back.
+- **Look after your health.** Only a little comes back between rounds, and a player who runs out is gone for the rest of the match. You can hurt your own teammates too, though punches and kicks do them much less harm.
 
 ## Run it yourself
 
@@ -75,7 +76,7 @@ go run . -home marines -away blackdragons
 |---|---|---|---|---|---|
 | Sea Cats (default home) | `seacats` | 9 | 3 | 5 | 7 |
 | Marines | `marines` | 6 | 6 | 8 | 8 |
-| Demons | `demons` | 5 | 9 | 8 | 3 |
+| Demons | `demons` | 5 | 9 | 8 | 4 |
 | Black Dragons (default away) | `blackdragons` | 8 | 5 | 6 | 5 |
 
 Defence and teamwork only affect computer-controlled players.

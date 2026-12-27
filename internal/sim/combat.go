@@ -24,6 +24,9 @@ const (
 	// block, and breakStun how long it stuns.
 	blockedKick = 0.5
 	breakStun   = 20
+	// friendlyHit is the fraction of a punch's or kick's damage that a
+	// teammate takes.
+	friendlyHit = 0.25
 	// blockedRecovery is how long an attacker can't act after a blocked punch.
 	blockedRecovery = 35
 	// blockTurnRange is how close an opponent must be for a new block to turn
@@ -60,8 +63,8 @@ type moveStats struct {
 }
 
 var moves = map[Move]moveStats{
-	Punch: {damage: 2, reach: 22, windUp: 4, total: 16, stun: 8},
-	Kick:  {damage: 7, reach: 28, windUp: 10, total: 32, stun: 35, shove: 4, guard: true, drops: true},
+	Punch: {damage: 3, reach: 22, windUp: 4, total: 16, stun: 8},
+	Kick:  {damage: 14, reach: 28, windUp: 10, total: 32, stun: 35, shove: 4, guard: true, drops: true},
 }
 
 // hit is a move that landed this tick.
@@ -206,6 +209,9 @@ func (m *Match) land(h hit) {
 		}
 		stats.damage *= blockedKick
 		stats.stun = breakStun
+	}
+	if attacker.Team == victim.Team {
+		stats.damage *= friendlyHit
 	}
 	team := m.Teams[attacker.Team]
 

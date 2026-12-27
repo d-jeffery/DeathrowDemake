@@ -272,17 +272,19 @@ func TestDownedKeeperIsCovered(t *testing.T) {
 	}
 }
 
-// TestLateChargeIsAttacked counts how often a defender lunges at a carrier
-// beside them, early and late in a charge.
+// TestLateChargeIsAttacked counts how often a defender lunges at a carrier,
+// early and late in a charge. Late in one, they do so even within reach of a
+// punch, which wouldn't stop the charge.
 func TestLateChargeIsAttacked(t *testing.T) {
-	lunges := func(charge int) (n int) {
+	lunges := func(charge int, away float64) (n int) {
 		b := New(1)
 		in := make([]sim.Input, 8)
 		for range 2000 {
 			m := newMatch()
 			bench(m, 1, 2, 5, 6)
 			m.Players[0].Pos = sim.Vec{X: 320, Y: 180}
-			m.Players[4].Pos = sim.Vec{X: 355, Y: 180}
+			m.Players[4].Pos = sim.Vec{X: 320 + away, Y: 180}
+			m.Players[4].Facing = sim.Vec{X: -1}
 			give(m, 0)
 			m.Players[0].Charge = charge
 			b.minds[4].role = rolePress
@@ -293,9 +295,11 @@ func TestLateChargeIsAttacked(t *testing.T) {
 		}
 		return n
 	}
-	early, late := lunges(nearlyCharged-1), lunges(nearlyCharged)
-	if late < 4*max(early, 1) {
-		t.Errorf("%d lunges early in the charge and %d late, want many more late", early, late)
+	for _, away := range []float64{20, 35} {
+		early, late := lunges(nearlyCharged-1, away), lunges(nearlyCharged, away)
+		if late < 4*max(early, 1) {
+			t.Errorf("%v away: %d lunges early in the charge and %d late, want many more late", away, early, late)
+		}
 	}
 }
 
@@ -419,7 +423,7 @@ func TestSameSeedSameMatch(t *testing.T) {
 // TestMatches plays every pairing several times, to the end. It guards
 // against changes that make matches stall or one team unbeatable.
 func TestMatches(t *testing.T) {
-	const seeds = 12
+	const seeds = 24
 	for a, home := range sim.Teams {
 		for _, away := range sim.Teams[a+1:] {
 			t.Run(home.Key()+"-"+away.Key(), func(t *testing.T) {
