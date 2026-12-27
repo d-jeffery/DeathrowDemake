@@ -23,6 +23,7 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 - A Deathrow now also takes some health from whoever it hits, teammates included; the stronger the thrower's team, the more it hurts
 - Holding a shot too long now costs you some health, as well as stunning you
 - A lunge now knocks down any opponent it reaches, not just the one with the disc
+- The first opponent selected is now Black Dragons instead of Demons, who are the hardest team to beat; you can still choose them
 
 ## [0.2.0] - 2026-12-25
 

@@ -77,8 +77,8 @@ go run . -home marines -away blackdragons
 |---|---|---|---|---|---|
 | Sea Cats (default home) | `seacats` | 9 | 3 | 5 | 7 |
 | Marines | `marines` | 6 | 6 | 8 | 8 |
-| Demons (default away) | `demons` | 5 | 9 | 8 | 3 |
-| Black Dragons | `blackdragons` | 8 | 5 | 6 | 5 |
+| Demons | `demons` | 5 | 9 | 8 | 3 |
+| Black Dragons (default away) | `blackdragons` | 8 | 5 | 6 | 5 |
 
 Defence and teamwork only affect computer-controlled players.
 
