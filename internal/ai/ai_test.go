@@ -256,6 +256,49 @@ func TestGoalIsCoveredForHuman(t *testing.T) {
 	}
 }
 
+func TestDownedKeeperIsCovered(t *testing.T) {
+	m := newMatch()
+	m.Players[3].Stun = coverStun
+	if !isKeeper(m, people{}, 3) {
+		t.Error("a goalkeeper about to get up should stay the goalkeeper")
+	}
+	m.Players[3].Stun++
+	if !isKeeper(m, people{}, 2) || isKeeper(m, people{}, 3) {
+		t.Error("nobody covers for a goalkeeper on the floor")
+	}
+	bench(m, 0, 1)
+	if isKeeper(m, people{}, 2) {
+		t.Error("the only one standing left the disc to cover the goal")
+	}
+}
+
+// TestLateChargeIsAttacked counts how often a defender lunges at a carrier
+// beside them, early and late in a charge.
+func TestLateChargeIsAttacked(t *testing.T) {
+	lunges := func(charge int) (n int) {
+		b := New(1)
+		in := make([]sim.Input, 8)
+		for range 2000 {
+			m := newMatch()
+			bench(m, 1, 2, 5, 6)
+			m.Players[0].Pos = sim.Vec{X: 320, Y: 180}
+			m.Players[4].Pos = sim.Vec{X: 355, Y: 180}
+			give(m, 0)
+			m.Players[0].Charge = charge
+			b.minds[4].role = rolePress
+			b.Inputs(m, []int{0}, in)
+			if in[4].Lunge {
+				n++
+			}
+		}
+		return n
+	}
+	early, late := lunges(nearlyCharged-1), lunges(nearlyCharged)
+	if late < 4*max(early, 1) {
+		t.Errorf("%d lunges early in the charge and %d late, want many more late", early, late)
+	}
+}
+
 func TestHumanAtTheHoopRelievesTheKeeper(t *testing.T) {
 	const human, keeper = 0, 3
 	for name, tt := range map[string]struct {

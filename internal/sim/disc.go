@@ -13,28 +13,32 @@ const (
 	Overcharge = 105
 
 	overchargeStun = 90
-	deathrowStun   = 120
+	deathrowStun   = 180
 
 	// deathrowDamage is for a thrower of average strength.
-	deathrowDamage   = 6.0
+	deathrowDamage   = 9.0
 	overchargeDamage = 10
 
 	// recatchDelay stops the thrower from catching their own throw.
 	recatchDelay = 15
 )
 
-// Speeds, in units per tick.
+// Speeds, in units per tick. Throws slow down from these.
 const (
-	passSpeed    = 300.0 / TicksPerSecond
-	minShotSpeed = 240.0 / TicksPerSecond
-	maxShotSpeed = 480.0 / TicksPerSecond
+	passSpeed    = 360.0 / TicksPerSecond
+	minShotSpeed = 300.0 / TicksPerSecond
+	maxShotSpeed = 540.0 / TicksPerSecond
 	restSpeed    = 0.05
+	// flightEnds is the speed below which a pass or shot becomes a loose disc.
+	flightEnds = 120.0 / TicksPerSecond
 )
 
 // Fractions of its speed that the disc keeps.
 const (
+	flightDrag = 0.99 // per tick, as a pass or shot
 	looseDrag  = 0.97 // per tick, while loose
-	bounceKeep = 0.5  // after hitting a wall, or a player as a Deathrow
+	bounceKeep = 0.5  // after hitting a wall
+	impactKeep = 0.25 // after hitting a player as a Deathrow
 )
 
 const (
@@ -234,7 +238,7 @@ func (m *Match) impact(from, to Vec, goalAt float64) bool {
 			d.Vel = d.Vel.Sub(normal.Scale(2 * into))
 		}
 	}
-	d.loosen(bounceKeep)
+	d.loosen(impactKeep)
 	m.explode()
 	return true
 }
@@ -275,12 +279,18 @@ func shotReach(speed float64) float64 {
 }
 
 // ShotReach is how close a player must be to stop a shot charged for the given
-// ticks.
-func ShotReach(charge int) float64 {
-	if charge >= FullCharge {
+// ticks once it has flown some distance. It is infinite if the shot ends before
+// that.
+func ShotReach(charge int, flown float64) float64 {
+	// Losing a fixed share per tick is losing a fixed amount per unit.
+	speed := shotSpeed(charge) - flown*(1-flightDrag)
+	switch {
+	case speed < flightEnds:
+		return math.Inf(1)
+	case charge >= FullCharge:
 		return reach
 	}
-	return shotReach(shotSpeed(charge))
+	return shotReach(speed)
 }
 
 func shotSpeed(charge int) float64 {
@@ -300,6 +310,8 @@ func (d *Disc) Advance() {
 		if d.Vel.Len() < restSpeed {
 			d.Vel = Vec{}
 		}
+	} else if d.Vel = d.Vel.Scale(flightDrag); d.Vel.Len() < flightEnds {
+		d.loosen(1)
 	}
 	d.bounce()
 }

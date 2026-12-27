@@ -19,7 +19,9 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 - Chance decides which of two equally fast teams reaches the disc first in round 1; it was always the home team, which gave the away team a small advantage when Demons played Demons
 - Charging a shot for more than half a second now slows you to a crawl, so find some space before going for a Deathrow
-- A Deathrow knocks players down for two seconds instead of three, which leaves less time for an easy second shot
+- Passes and shots now slow down as they fly, and roll to a stop. A light tap no longer crosses the court, and a shot is easier to catch the further it has flown
+- The disc drops close to a player hit by a Deathrow instead of bouncing far away. A teammate now covers for a goalkeeper who is down
+- The computer's players go hard at anyone who is about to finish charging a Deathrow
 - A Deathrow now also takes some health from whoever it hits, teammates included; the stronger the thrower's team, the more it hurts
 - Holding a shot too long now makes the disc explode in your hands, which costs you some health as well as stunning you
 - A lunge now knocks down any opponent it reaches, not just the one with the disc

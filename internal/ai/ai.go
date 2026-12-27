@@ -33,12 +33,15 @@ const (
 	helpRange     = 120                    // how far teammates come to help from
 
 	protectChance = 0.003 // per tick and point of defence, of blocking or rolling away from an attack
+	nearlyCharged = 45    // a charge this long is about to become a Deathrow
+	lateEagerness = 10    // how many times likelier the carrier is attacked from then on
 	breakChance   = 0.2   // per tick, of hitting a carrier who blocks
 	blockTime     = 15    // how long a block is held
 	dodgeTime     = 20    // a Deathrow this many ticks away is dodged
 
 	keeperDepth = 26    // how far in front of the hoop the goalkeeper stands
 	keeperReach = 75    // how far from the hoop the goalkeeper goes for the disc
+	coverStun   = 30    // a teammate covers for a goalkeeper who is down for longer than this
 	reliefRange = 90    // a human this close to their hoop guards it, so the goalkeeper plays outfield
 	guardChance = 0.005 // per tick and point of defence, of the goalkeeper tackling a carrier near the hoop
 
@@ -483,6 +486,9 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 			prey := m.Players[h].Pos
 			in := sim.Input{Move: unit(prey.Sub(p.Pos))}
 			eager := 0.002 + 0.001*float64(m.Teams[p.Team].Defence)
+			if m.Players[h].Charge >= nearlyCharged {
+				eager *= lateEagerness
+			}
 			if b.canHit(m, i) {
 				// The longer the chance lasts, the likelier the swing.
 				md.beside++
@@ -604,11 +610,11 @@ func (b *Brain) considerShot(m *sim.Match, i int, pressure float64, mustAct bool
 	if pressure > pressured {
 		charge = 35 + b.rng.IntN(20)
 	}
-	clear := bestClear > sim.ShotReach(charge)
+	clear := bestClear > sim.ShotReach(charge, dist(p.Pos, goal))
 
 	gamble := false
 	switch {
-	case pressure > unpressured && bestClear > sim.ShotReach(sim.FullCharge) && b.chance(deathrowChance):
+	case pressure > unpressured && bestClear > sim.ShotReach(sim.FullCharge, dist(p.Pos, goal)) && b.chance(deathrowChance):
 		// Anyone in the way would stop a Deathrow.
 		md.charge = sim.FullCharge + 3
 	case clear:
@@ -749,12 +755,16 @@ func laneClearance(m *sim.Match, team int, from, to sim.Vec) float64 {
 
 // isKeeper reports whether player i is their team's goalkeeper: the last in
 // the formation who is still in and free to do it. The carrier and players whom
-// humans control are not, so the next one covers for them. A team's only player left
-// stays outfield, or nobody would go for the disc. While a human guards the hoop,
-// their team has no goalkeeper: two of them would stop nearly every shot.
+// humans control are not, so the next one covers for them. A team's only player
+// left stays outfield, or nobody would go for the disc. While a human guards the
+// hoop, their team has no goalkeeper: two of them would stop nearly every shot.
+//
+// The next one also covers for a goalkeeper who is down for a while, provided
+// another AI player is left for the disc.
 func isKeeper(m *sim.Match, human people, i int) bool {
 	own := ownHoop(m, m.Players[i].Team)
 	last, in := sim.NoPlayer, 0
+	cover, able := sim.NoPlayer, 0 // among those who are not down
 	for j := range m.Players {
 		p := &m.Players[j]
 		if p.Team != m.Players[i].Team || p.Out {
@@ -765,9 +775,16 @@ func isKeeper(m *sim.Match, human people, i int) bool {
 		case j == m.Disc.Holder:
 		case !human[j]:
 			last = j
+			if p.Stun <= coverStun {
+				cover = j
+				able++
+			}
 		case p.CanAct() && dist(p.Pos, own) < reliefRange:
 			return false
 		}
+	}
+	if able > 1 {
+		last = cover
 	}
 	return i == last && in > 1
 }
