@@ -36,6 +36,9 @@ type botPlan struct {
 	// defends is for blocking punches without the disc, and rolling onward from
 	// attacks with it.
 	defends bool
+	// guards is how far in front of its own hoop the bot waits for the disc,
+	// or zero to go after it.
+	guards float64
 }
 
 var (
@@ -54,7 +57,10 @@ var (
 	// lungeBot fights and also lunges at whoever is near.
 	lungeBot = botPlan{name: "Fighter who lunges", shotRange: 170, charge: 25, fights: true, lunges: true}
 
-	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot, rollBot, guardBot, lungeBot}
+	// waitBot is a second goalkeeper, and leaves everything else to its team.
+	waitBot = botPlan{name: "Waits by the hoop", shotRange: 150, charge: 50, aimsAside: true, guards: 45}
+
+	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot, rollBot, guardBot, lungeBot, waitBot}
 )
 
 // humanTeam is the team the bots play for, like the first person.
@@ -152,6 +158,12 @@ func (b *bot) defend(m *sim.Match, then botView) sim.Input {
 		farAway   = 170
 	)
 	me := m.Players[then.me].Pos
+	if b.plan.guards > 0 {
+		own := m.Hoops[humanTeam]
+		to := then.disc.Pos.Sub(own)
+		post := own.Add(to.Scale(b.plan.guards / max(1, to.Len())))
+		return sim.Input{Move: keyboardDir(post.Sub(me))}
+	}
 	swing := b.tick%10 < 5
 	if b.plan.fights {
 		near, nearDist := sim.NoPlayer, math.Inf(1)
@@ -358,6 +370,10 @@ func TestNoPlanWinsAlone(t *testing.T) {
 
 	if r := run(rollBot); r.won > matches*3/5 {
 		t.Errorf("only rolling to the hoop won %d of %d matches", r.won, matches)
+	}
+
+	if r := run(waitBot); r.won > matches*3/5 {
+		t.Errorf("only waiting by the hoop won %d of %d matches", r.won, matches)
 	}
 
 	r = run(hoopBot)

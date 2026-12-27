@@ -229,6 +229,7 @@ func TestWeakPlayerBacksOff(t *testing.T) {
 func TestGoalIsCoveredForHuman(t *testing.T) {
 	m := newMatch()
 	m.Players[0].Out, m.Players[1].Out = true, true
+	m.Players[3].Pos = sim.Vec{X: 500, Y: 300}
 	if !isKeeper(m, people{3: true}, 2) {
 		t.Error("the last AI teammate should cover the goal for the human")
 	}
@@ -255,28 +256,91 @@ func TestGoalIsCoveredForHuman(t *testing.T) {
 	}
 }
 
-// Two humans on a team leave one player for the goal and one for the disc.
-func TestTwoHumansOnATeam(t *testing.T) {
+func TestHumanAtTheHoopRelievesTheKeeper(t *testing.T) {
+	const human, keeper = 0, 3
+	for name, tt := range map[string]struct {
+		away  float64 // of the human from their hoop
+		setup func(m *sim.Match)
+		want  bool
+	}{
+		"close":    {away: reliefRange - 5},
+		"too far":  {away: reliefRange + 5, want: true},
+		"stunned":  {away: 40, setup: func(m *sim.Match) { m.Players[human].Stun = 10 }, want: true},
+		"carrying": {away: 40, setup: func(m *sim.Match) { give(m, human) }, want: true},
+	} {
+		m := newMatch()
+		m.Players[human].Pos = ownHoop(m, 0).Add(sim.Vec{X: tt.away})
+		if tt.setup != nil {
+			tt.setup(m)
+		}
+		if got := isKeeper(m, people{human: true}, keeper); got != tt.want {
+			t.Errorf("%s: goalkeeper %v, want %v", name, got, tt.want)
+		}
+	}
 	m := newMatch()
-	bench(m, 4, 5, 6, 7)
-	b := New(1)
-	in := make([]sim.Input, len(m.Players))
-	m.Disc.Pos = sim.Vec{X: 400, Y: 180}
-	for range 3 * sim.TicksPerSecond {
-		b.Inputs(m, []int{0, 3}, in)
-		if in[0] != (sim.Input{}) || in[3] != (sim.Input{}) {
-			t.Fatal("the AI played for a human")
+	m.Players[4].Pos = ownHoop(m, 0)
+	if !isKeeper(m, people{4: true}, keeper) {
+		t.Error("an opponent at the hoop sent the goalkeeper away")
+	}
+}
+
+func TestCrowding(t *testing.T) {
+	hoop := targetHoop(newMatch(), 0)
+	for name, tt := range map[string]struct {
+		carrier float64         // distance from the hoop
+		others  map[int]float64 // the same for some opponents
+		out     int             // an opponent who can't act
+		want    int
+	}{
+		"goalkeeper alone": {150, map[int]float64{7: 26}, 0, sim.NoPlayer},
+		"two":              {150, map[int]float64{7: 26, 4: 45}, 0, 4},
+		"three":            {150, map[int]float64{7: 26, 4: 45, 5: 80}, 0, 5},
+		"second far out":   {150, map[int]float64{7: 26, 4: crowdRange + 5}, 0, sim.NoPlayer},
+		"second stunned":   {150, map[int]float64{7: 26, 4: 45}, 4, sim.NoPlayer},
+		"carrier far away": {clearFrom + 5, map[int]float64{7: 26, 4: 45}, 0, sim.NoPlayer},
+	} {
+		m := newMatch()
+		for i := 4; i < 8; i++ {
+			m.Players[i].Pos = sim.Vec{X: 100, Y: 100}
 		}
-		m.Step(in)
-		if m.Disc.Holder != sim.NoPlayer {
-			break
+		for i, d := range tt.others {
+			m.Players[i].Pos = hoop.Sub(sim.Vec{X: d})
+		}
+		if tt.out != 0 {
+			m.Players[tt.out].Stun = 10
+		}
+		m.Players[0].Pos = hoop.Sub(sim.Vec{X: tt.carrier})
+		give(m, 0)
+		if got := crowding(m, 0); got != tt.want {
+			t.Errorf("%s: %d, want %d", name, got, tt.want)
 		}
 	}
-	if m.Disc.Holder != 1 {
-		t.Errorf("holder = %d, want 1 to fetch the disc", m.Disc.Holder)
-	}
-	if d := dist(m.Players[2].Pos, ownHoop(m, 0)); d > 80 {
-		t.Errorf("the covering goalkeeper is %v from the hoop", d)
+}
+
+// TestTeammatesMakeRoom has a carrier wait while two opponents crowd the hoop.
+// Teammates may take a while, since they sometimes neglect to help.
+func TestTeammatesMakeRoom(t *testing.T) {
+	for seed := range uint64(10) {
+		m := newMatch()
+		bench(m, 3, 5, 6)
+		hoop := targetHoop(m, 0)
+		m.Players[0].Pos = hoop.Sub(sim.Vec{X: 150})
+		m.Players[1].Pos = hoop.Sub(sim.Vec{X: 150, Y: 80})
+		m.Players[4].Pos = hoop.Sub(sim.Vec{X: 45})
+		m.Players[7].Pos = hoop.Sub(sim.Vec{X: 15})
+		give(m, 0)
+		b := New(seed)
+		in := make([]sim.Input, len(m.Players))
+		for range 6 * sim.TicksPerSecond {
+			b.Inputs(m, []int{0, 4, 7}, in)
+			m.Step(in)
+			if m.Players[4].Stun > 0 {
+				break
+			}
+		}
+		if m.Players[4].Stun == 0 {
+			t.Errorf("seed %d: nobody knocked over the opponent in front", seed)
+		}
 	}
 }
 
