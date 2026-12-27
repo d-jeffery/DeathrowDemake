@@ -17,16 +17,12 @@ const stickDeadZone = 0.2
 const maxPeople = 2
 
 // controls decides which players the humans drive and builds each tick's
-// inputs. The AI plays everyone else. Two people never drive the same player.
+// inputs. The AI plays everyone else.
 type controls struct {
-	brain  *ai.Brain
+	brain *ai.Brain
+	// people holds each person at the index of the team they play for.
 	people []person
 	inputs []sim.Input
-	// holder is who had the disc after the previous tick.
-	holder int
-	// passer is the index in people of whoever threw the pass in the air, or
-	// nobody.
-	passer int
 }
 
 // nobody stands for no index in controls.people.
@@ -34,9 +30,8 @@ const nobody = -1
 
 // person is a human playing on a team.
 type person struct {
-	team int
-	// player is the index of the player they control. It is sim.NoPlayer once
-	// they have none left to take over.
+	// player is the index of the player they control. That one is only ever out
+	// once the whole team is, which ends the match.
 	player int
 	// shootHeld is whether shoot was held on the previous tick.
 	shootHeld bool
@@ -55,15 +50,12 @@ func (p *person) take(player int) {
 	}
 }
 
-// newControls puts one person on each of the given teams.
-func newControls(seed uint64, teams ...int) controls {
-	c := controls{brain: ai.New(seed), holder: sim.NoPlayer, passer: nobody}
-	for _, team := range teams {
-		player := team * sim.TeamSize
-		for c.personAt(player) != nobody {
-			player++
-		}
-		c.people = append(c.people, person{team: team, player: player})
+// newControls puts the first person on the home team, and the second, if there
+// are two, on the away team.
+func newControls(seed uint64, people int) controls {
+	c := controls{brain: ai.New(seed)}
+	for team := range people {
+		c.people = append(c.people, person{player: team * sim.TeamSize})
 	}
 	return c
 }
@@ -84,11 +76,7 @@ func (c *controls) personAt(player int) int {
 func (c *controls) next(m *sim.Match, people []sim.Input) []sim.Input {
 	var driven []int
 	for k := range c.people {
-		p := &c.people[k]
-		if p.player == sim.NoPlayer {
-			continue
-		}
-		in := &people[k]
+		p, in := &c.people[k], &people[k]
 		p.blockHeld = in.Block
 		if m.Disc.Holder != p.player {
 			if in.Pass {
@@ -108,9 +96,7 @@ func (c *controls) next(m *sim.Match, people []sim.Input) []sim.Input {
 	}
 	c.brain.Inputs(m, driven, c.inputs)
 	for k, p := range c.people {
-		if p.player != sim.NoPlayer {
-			c.inputs[p.player] = people[k]
-		}
+		c.inputs[p.player] = people[k]
 	}
 	return c.inputs
 }
@@ -126,13 +112,14 @@ func (c *controls) wait(people []sim.Input) {
 	}
 }
 
-// switchTarget picks the teammate of person k nearest the disc whom nobody
-// controls. It returns their current player if no such teammate can act.
+// switchTarget picks the teammate nearest the disc for person k. It returns their
+// current player if no teammate can act.
 func (c *controls) switchTarget(m *sim.Match, k int) int {
-	best, bestDist := c.people[k].player, math.Inf(1)
+	current := c.people[k].player
+	best, bestDist := current, math.Inf(1)
 	for i := range m.Players {
 		p := &m.Players[i]
-		if p.Team != c.people[k].team || !p.CanAct() || c.personAt(i) != nobody {
+		if i == current || p.Team != k || !p.CanAct() {
 			continue
 		}
 		if d := p.Pos.Sub(m.Disc.Pos).Len(); d < bestDist {
@@ -142,12 +129,12 @@ func (c *controls) switchTarget(m *sim.Match, k int) int {
 	return best
 }
 
-// update moves people away from players who have been knocked out, and has
-// someone take over a teammate who has gained the disc.
+// update moves people away from players who have been knocked out, and has them
+// take over a teammate who has gained the disc.
 func (c *controls) update(m *sim.Match) {
 	for k := range c.people {
 		p := &c.people[k]
-		if p.player == sim.NoPlayer || !m.Players[p.player].Out {
+		if !m.Players[p.player].Out {
 			continue
 		}
 		p.take(c.switchTarget(m, k))
@@ -155,49 +142,16 @@ func (c *controls) update(m *sim.Match) {
 			continue
 		}
 		// Nobody can act right now, so take anyone still in.
-		p.player = sim.NoPlayer
 		for i := range m.Players {
-			if m.Players[i].Team == p.team && !m.Players[i].Out && c.personAt(i) == nobody {
+			if m.Players[i].Team == k && !m.Players[i].Out {
 				p.take(i)
 				break
 			}
 		}
 	}
-
-	h := m.Disc.Holder
-	if c.holder != h && c.holder != sim.NoPlayer && (h != sim.NoPlayer || m.Disc.State == sim.DiscPass) {
-		c.passer = c.personAt(c.holder) // h is set if the pass arrived at once
-	} else if h == sim.NoPlayer && m.Disc.State != sim.DiscPass {
-		c.passer = nobody
+	if h := m.Disc.Holder; h != sim.NoPlayer && m.Players[h].Team < len(c.people) {
+		c.people[m.Players[h].Team].take(h)
 	}
-	if h != sim.NoPlayer {
-		if c.personAt(h) == nobody {
-			if k := c.takesOver(m, h); k != nobody {
-				c.people[k].take(h)
-			}
-		}
-		c.passer = nobody
-	}
-	c.holder = h
-}
-
-// takesOver picks who gets to control player i, who has just gained the disc:
-// whoever passed it to them, or else the teammate whose player is nearest.
-func (c *controls) takesOver(m *sim.Match, i int) int {
-	team := m.Players[i].Team
-	if c.passer != nobody && c.people[c.passer].team == team {
-		return c.passer
-	}
-	best, bestDist := nobody, math.Inf(1)
-	for k, p := range c.people {
-		if p.team != team || p.player == sim.NoPlayer {
-			continue
-		}
-		if d := m.Players[p.player].Pos.Sub(m.Players[i].Pos).Len(); d < bestDist {
-			best, bestDist = k, d
-		}
-	}
-	return best
 }
 
 // device is something a person plays on: the keyboard or a gamepad.
@@ -282,9 +236,9 @@ func (g *Game) sample(readings []reading, added []ebiten.GamepadID, justDisconne
 	lost := func(d device) bool {
 		return d >= firstGamepad && justDisconnected(ebiten.GamepadID(d-firstGamepad))
 	}
-	disconnected := lost(g.firstPad) || lost(g.second.device)
-	g.second.device = replaceLost(g.second.device, readings, added)
-	in := assign(readings, g.second.device)
+	disconnected := lost(g.firstPad) || lost(g.second)
+	g.second = replaceLost(g.second, readings, added)
+	in := assign(readings, g.second)
 	in.lostGamepad = disconnected
 	return in
 }

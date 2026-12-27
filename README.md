@@ -40,13 +40,9 @@ After a match, Enter or Start begins a rematch, and Escape or Back opens the men
 
 ### Two players
 
-Two people can play on one computer, one with the keyboard and one with a gamepad, or with a gamepad each. In the menu, press L, C or Y on the second device to join:
+Two people can play against each other on one computer, one with the keyboard and one with a gamepad, or with a gamepad each. In the menu, press L, C or Y on the second device to join as player 2, and press it again to leave.
 
-- **Once:** play against each other. Player 1 leads the red team, player 2 the blue one, which attacks the hoop on the left.
-- **Twice:** play together on the red team.
-- **Three times:** leave again.
-
-Player 1 has a yellow ring and player 2 a violet one. The computer plays everyone else. When you play together and a teammate gets the disc, whoever passed it takes over that player, or else whoever is nearest.
+Player 1 leads the red team and has a yellow ring. Player 2 leads the blue team, which attacks the hoop on the left, and has a violet ring. The computer plays everyone else.
 
 ### Tips
 

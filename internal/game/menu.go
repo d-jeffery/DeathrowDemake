@@ -99,31 +99,16 @@ func menuDir(v sim.Vec) (x, y int) {
 	return 0, int(math.Copysign(1, v.Y))
 }
 
-// second is the person who can join in the menu, on a device of their own.
-type second struct {
-	device device
-	team   int
-}
-
-func (s second) joined() bool { return s.device != noDevice }
-
-// join returns what a press of the lunge button in the menu leads to. The first
-// press joins against the first person, the next one with them, and the third
-// leaves again.
-func (s second) join(in buttons) second {
+// join returns the second person's device after a tick in the menu. Pressing the
+// lunge button on a second device joins, and pressing it there again leaves.
+func join(second device, in buttons) device {
 	switch {
-	case in.join == noDevice:
-		return s
-	case !s.joined():
-		if in.join == keyboard && in.gamepads == 0 {
-			return s // nothing would be left for the first person
-		}
-		return second{device: in.join, team: 1}
-	case in.join != s.device:
-		return s
-	case s.team == 1:
-		s.team = 0
-		return s
+	case second == noDevice && in.join == keyboard && in.gamepads == 0:
+		return noDevice // nothing would be left for the first person
+	case second == noDevice:
+		return in.join
+	case in.join == second:
+		return noDevice
 	}
-	return second{}
+	return second
 }
