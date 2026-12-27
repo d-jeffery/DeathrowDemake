@@ -3,13 +3,15 @@
 package game
 
 import (
+	"math"
+
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"deathrowdemake/internal/sim"
 )
 
-// Internal resolution. DrawFinalScreen scales it up by whole multiples.
+// Internal resolution. DrawFinalScreen fits it to the window.
 const (
 	ScreenWidth  = 320
 	ScreenHeight = 240
@@ -208,18 +210,29 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 
-// DrawFinalScreen draws the internal screen centred, at the largest whole
-// multiple that fits the window. Ebitengine's default would use fractional
-// scales, which make pixels uneven.
+// fit returns the scale at which the internal screen fits a window, and the
+// position that centres it. The scale is the largest whole multiple, because
+// others make pixels uneven, unless even the original size is too large.
+func fit(width, height int) (scale, x, y float64) {
+	w, h := float64(width), float64(height)
+	scale = min(w/ScreenWidth, h/ScreenHeight)
+	if scale > 1 {
+		scale = math.Floor(scale)
+	}
+	return scale, math.Floor((w - ScreenWidth*scale) / 2), math.Floor((h - ScreenHeight*scale) / 2)
+}
+
+// DrawFinalScreen draws the internal screen as fit says.
 func (g *Game) DrawFinalScreen(screen ebiten.FinalScreen, offscreen *ebiten.Image, geoM ebiten.GeoM) {
 	b := screen.Bounds()
-	scale := max(1, min(b.Dx()/ScreenWidth, b.Dy()/ScreenHeight))
+	scale, x, y := fit(b.Dx(), b.Dy())
 
 	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterNearest}
-	op.GeoM.Scale(float64(scale), float64(scale))
-	op.GeoM.Translate(
-		float64((b.Dx()-ScreenWidth*scale)/2),
-		float64((b.Dy()-ScreenHeight*scale)/2),
-	)
+	if scale < 1 {
+		// Leaving out whole pixels would make text unreadable.
+		op.Filter = ebiten.FilterLinear
+	}
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(x, y)
 	screen.DrawImage(offscreen, op)
 }

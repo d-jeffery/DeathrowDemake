@@ -108,7 +108,7 @@ Rules that span packages:
 
 ## Presentation
 
-- 16-bit (SNES/Genesis) look at a 320x240 internal resolution. `Game.DrawFinalScreen` enlarges it by whole multiples with nearest-neighbour filtering and letterboxes the rest. Draw without anti-aliasing.
+- 16-bit (SNES/Genesis) look at a 320x240 internal resolution. `Game.DrawFinalScreen` enlarges it by whole multiples with nearest-neighbour filtering and letterboxes the rest. Only a window smaller than that, which a browser allows, gets a smaller, smoothed picture. Draw without anti-aliasing.
 - The court is horizontal, with hoops at the left and right, and is larger than the screen. The camera eases toward the disc, so the controlled player can be off-screen; their marker is then pinned to the screen edge.
 
 ## Rendering and audio performance

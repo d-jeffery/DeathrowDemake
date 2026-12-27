@@ -17,6 +17,7 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 
 - Two people whose gamepads both disconnected could end up controlling each other's players. Press J or A on the pause screen to swap the gamepads back
 - When started from the command line, the game no longer ignores words it doesn't understand, such as `deathrow.exe marines`. It explains the options instead
+- In a very small browser window, the edges of the picture were cut off. The whole picture now shrinks to fit, and the Windows version's window can't be made that small
 
 ## [0.3.0] - 2026-12-26
 
