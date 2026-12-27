@@ -153,8 +153,9 @@ func TestShotCharge(t *testing.T) {
 			if d.State != DiscShot || d.Deathrow != tt.deathrow {
 				t.Fatalf("disc = %+v, want shot with deathrow %v", d, tt.deathrow)
 			}
-			if math.Abs(d.Vel.X-tt.speed) > 1e-9 || d.Vel.Y != 0 {
-				t.Errorf("velocity = %v, want %v to the right", d.Vel, tt.speed)
+			// It has flown for a tick already.
+			if math.Abs(d.Vel.X-tt.speed*flightDrag) > 1e-9 || d.Vel.Y != 0 {
+				t.Errorf("velocity = %v, want %v to the right", d.Vel, tt.speed*flightDrag)
 			}
 		})
 	}
@@ -235,8 +236,8 @@ func TestDeathrowEndsAtFirstPlayer(t *testing.T) {
 			if m.Explosions != 1 || m.Players[1].Stun != deathrowStun || m.ExplosionPos != d.Pos {
 				t.Fatalf("explosions %d at %v, stun %d", m.Explosions, m.ExplosionPos, m.Players[1].Stun)
 			}
-			if d.State != DiscLoose || d.Deathrow || d.Vel.Sub(Vec{-maxShotSpeed * bounceKeep, 0}).Len() > 1e-6 {
-				t.Errorf("disc = %+v, want loose, coming straight back at half speed", d)
+			if d.State != DiscLoose || d.Deathrow || d.Vel.Sub(Vec{X: d.Vel.X}).Len() > 1e-6 || d.Vel.X >= 0 || -d.Vel.X > maxShotSpeed*impactKeep {
+				t.Errorf("disc = %+v, want loose, coming straight back slowly", d)
 			}
 			steps(m, 40, Input{})
 			if m.Explosions != 1 || m.Players[2].Stun != 0 || m.Score != [2]int{} {
@@ -248,7 +249,7 @@ func TestDeathrowEndsAtFirstPlayer(t *testing.T) {
 
 func TestDeathrowDamage(t *testing.T) {
 	for team := range 2 { // teammates are hurt too
-		for _, tt := range []struct{ strength, want int }{{1, 4}, {5, 6}, {9, 8}} {
+		for _, tt := range []struct{ strength, want int }{{1, 6}, {5, 9}, {9, 12}} {
 			m := setup(
 				Player{Pos: Vec{400, 180}, Facing: right},
 				Player{Team: team, Pos: Vec{480, 180}, Facing: left},
@@ -416,7 +417,7 @@ func TestWallBounce(t *testing.T) {
 	m.Disc = Disc{Pos: Vec{300, 6}, Vel: Vec{3, -4}, State: DiscShot, Holder: NoPlayer, thrower: NoPlayer}
 	steps(m, 1, Input{})
 	d := m.Disc
-	if d.State != DiscLoose || d.Vel != (Vec{1.5, 2}) || d.Pos.Y != DiscRadius {
+	if d.State != DiscLoose || d.Vel.Sub(Vec{1.5, 2}.Scale(flightDrag)).Len() > 1e-9 || d.Pos.Y != DiscRadius {
 		t.Errorf("disc = %+v, want loose, reflected at half speed", d)
 	}
 }
@@ -438,8 +439,75 @@ func TestHardShotsAreHarderToCatch(t *testing.T) {
 	if caught(FullCharge - 1) {
 		t.Error("a hard shot was caught at arm's length")
 	}
-	if ShotReach(1) <= ShotReach(30) || ShotReach(30) <= ShotReach(59) {
+	if ShotReach(1, 0) <= ShotReach(30, 0) || ShotReach(30, 0) <= ShotReach(59, 0) {
 		t.Error("reach should shrink with charge")
+	}
+	if ShotReach(30, 200) <= ShotReach(30, 0) {
+		t.Error("reach should grow as the shot slows")
+	}
+}
+
+// TestThrowsSlowToAStop throws the disc from the middle of a court long enough
+// for it to stop before the wall.
+func TestThrowsSlowToAStop(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		throw Disc
+	}{
+		{"pass", Disc{State: DiscPass, Vel: right.Scale(passSpeed)}},
+		{"soft shot", Disc{State: DiscShot, Vel: right.Scale(minShotSpeed)}},
+		// Started further along, or it would reach the wall first.
+		{"Deathrow", Disc{State: DiscShot, Deathrow: true, Vel: right.Scale(maxShotSpeed / 2)}},
+	} {
+		d := tt.throw
+		d.Pos, d.Holder = Vec{20, 180}, NoPlayer
+		for tick := 0; d.Vel != (Vec{}); tick++ {
+			before := d
+			d.Advance()
+			if d.Vel.X >= before.Vel.X || d.Vel.X < 0 {
+				t.Fatalf("%s: speed went from %v to %v", tt.name, before.Vel.X, d.Vel.X)
+			}
+			if flying := d.Vel.Len() >= flightEnds; (d.State == DiscLoose) == flying || (d.Deathrow && !flying) {
+				t.Fatalf("%s: %+v at speed %v", tt.name, d, d.Vel.Len())
+			}
+			if tick > 10*TicksPerSecond {
+				t.Fatalf("%s: still moving", tt.name)
+			}
+		}
+		if d.State != DiscLoose || d.Pos.X >= CourtWidth-DiscRadius {
+			t.Errorf("%s: ended as %+v, want at rest before the wall", tt.name, d)
+		}
+	}
+}
+
+// TestShotRange checks ShotReach's idea of how far a shot gets against real
+// shots at the hoop, and that a shot from beyond it doesn't score.
+func TestShotRange(t *testing.T) {
+	mid := CourtHeight / 2
+	scores, far := 0, 0
+	for from := 100.0; from <= 580; from += 20 {
+		m := setup(Player{Pos: Vec{from, mid}, Facing: right})
+		flown := m.Hoops[1].X - m.Disc.Pos.X
+		// Aim is along the facing, so nobody moves.
+		shoot(m, 1)
+		steps(m, 4*TicksPerSecond, Input{})
+		scored := m.Score[0] == 1
+		// Within a tick's travel of the limit it can go either way.
+		limit := (shotSpeed(1) - flightEnds) / (1 - flightDrag)
+		if math.Abs(flown-limit) < 10 {
+			continue
+		}
+		if reaches := !math.IsInf(ShotReach(1, flown), 1); scored != reaches {
+			t.Errorf("from %v units: scored %v, but in range %v", flown, scored, reaches)
+		}
+		if scored {
+			scores++
+		} else {
+			far++
+		}
+	}
+	if scores == 0 || far == 0 {
+		t.Errorf("%d scored and %d fell short, want some of both", scores, far)
 	}
 }
 
