@@ -253,14 +253,14 @@ func (g *Game) drawMarker(screen *ebiten.Image, i int, c color.Color) {
 	vector.StrokeCircle(screen, x, y, sim.PlayerRadius+2, 1, c, false)
 }
 
-// drawBlast shows a Deathrow's impact: a flash, a growing ring and sparks.
+// drawBlast shows a Deathrow going off: a flash, a growing ring and sparks.
 func (g *Game) drawBlast(screen *ebiten.Image) {
 	if g.blast.ticks == 0 {
 		return
 	}
 	age := blastTicks - g.blast.ticks
 	left := float32(g.blast.ticks) / blastTicks
-	x, y := g.camera.toScreen(g.match.ImpactPos)
+	x, y := g.camera.toScreen(g.match.ExplosionPos)
 
 	vector.StrokeCircle(screen, x, y, float32(8+2*age), 1+3*left, chargedColor, false)
 	const sparks = 12
@@ -268,7 +268,7 @@ func (g *Game) drawBlast(screen *ebiten.Image) {
 		// Every other spark is slower, so that they spread out.
 		angle := 2 * math.Pi * (float64(i) + 0.5) / sparks
 		out := float64(age) * (1.6 + 1.4*float64(i%2))
-		sx, sy := g.camera.toScreen(g.match.ImpactPos.Add(sim.Vec{X: math.Cos(angle), Y: math.Sin(angle)}.Scale(6 + out)))
+		sx, sy := g.camera.toScreen(g.match.ExplosionPos.Add(sim.Vec{X: math.Cos(angle), Y: math.Sin(angle)}.Scale(6 + out)))
 		size := 1 + float32(math.Round(float64(3*left)))
 		vector.FillRect(screen, sx-size/2, sy-size/2, size, size, sparkColors[i%2], false)
 	}

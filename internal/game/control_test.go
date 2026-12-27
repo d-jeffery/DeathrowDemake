@@ -153,9 +153,9 @@ func TestLosingDiscWhileChargingDoesNotAttack(t *testing.T) {
 	}
 }
 
-func TestImpactStartsOneBlast(t *testing.T) {
+func TestExplosionStartsOneBlast(t *testing.T) {
 	g := newGame()
-	g.match.Impacts++
+	g.match.Explosions++
 	for tick := range blastTicks {
 		g.step(sim.Input{})
 		if want := blastTicks - tick; g.blast.ticks != want {
@@ -165,6 +165,21 @@ func TestImpactStartsOneBlast(t *testing.T) {
 	g.step(sim.Input{})
 	if g.blast.ticks != 0 {
 		t.Error("the blast did not end")
+	}
+}
+
+func TestOverchargingStartsTheBlast(t *testing.T) {
+	g := newGame(0)
+	g.give(0)
+	for range sim.Overcharge - 1 {
+		g.step(sim.Input{Shoot: true})
+	}
+	if g.blast.ticks != 0 {
+		t.Fatal("exploded before overcharging")
+	}
+	g.step(sim.Input{Shoot: true})
+	if g.blast.ticks != blastTicks {
+		t.Error("no blast after holding the shot too long")
 	}
 }
 
