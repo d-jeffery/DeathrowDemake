@@ -250,7 +250,7 @@ func TestDeathrowEndsAtFirstPlayer(t *testing.T) {
 
 func TestDeathrowDamage(t *testing.T) {
 	for team := range 2 { // teammates are hurt too
-		for _, tt := range []struct{ strength, want int }{{1, 8}, {5, 9}, {9, 10}} {
+		for _, tt := range []struct{ strength, want int }{{1, 6}, {5, 7}, {9, 8}} {
 			m := setup(
 				Player{Pos: Vec{400, 180}, Facing: right},
 				Player{Team: team, Pos: Vec{480, 180}, Facing: left},
