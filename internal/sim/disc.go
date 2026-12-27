@@ -13,7 +13,7 @@ const (
 	Overcharge = 105
 
 	overchargeStun = 90
-	deathrowStun   = 180
+	deathrowStun   = 100
 
 	// deathrowDamage is for a thrower of average strength.
 	deathrowDamage   = 9.0

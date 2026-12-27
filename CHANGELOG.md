@@ -12,6 +12,8 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 - Punches and kicks do only a quarter of their damage to teammates
 - A team's strength adds less to its damage, so Demons hit less hard compared with other teams. In return, their computer players work together a little better
 - The computer's players hit back more often instead of running away, punch you less while you carry the disc, and lunge at you when a Deathrow is nearly charged
+- When you charge a shot for more than half a second with an opponent close by, a computer teammate comes to knock them over. The computer's teams do the same for each other
+- A Deathrow knocks players down for almost two seconds instead of three, because it is now easier to get one off
 
 ### Fixed
 

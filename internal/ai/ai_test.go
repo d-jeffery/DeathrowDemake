@@ -391,6 +391,95 @@ func TestTeammatesMakeRoom(t *testing.T) {
 	}
 }
 
+// TestThreat has player 0 charge a shot. By default opponent 4 is next to them
+// and players 1 and 2 are near.
+func TestThreat(t *testing.T) {
+	carrier := sim.Vec{X: 400, Y: 180}
+	for name, tt := range map[string]struct {
+		change func(m *sim.Match, b *Brain, human *people)
+		escort int // who goes, or sim.NoPlayer
+	}{
+		"nearest goes":      {func(*sim.Match, *Brain, *people) {}, 1},
+		"short charge":      {func(m *sim.Match, _ *Brain, _ *people) { m.Players[0].Charge = protectFrom - 1 }, sim.NoPlayer},
+		"opponent far away": {func(m *sim.Match, _ *Brain, _ *people) { m.Players[4].Pos.X += threatRange }, sim.NoPlayer},
+		"opponent down":     {func(m *sim.Match, _ *Brain, _ *people) { m.Players[4].Stun = 10 }, sim.NoPlayer},
+		"nearest down":      {func(m *sim.Match, _ *Brain, _ *people) { m.Players[1].Stun = 10 }, 2},
+		"nearest is human":  {func(_ *sim.Match, _ *Brain, h *people) { h[1] = true }, 2},
+		"nearest neglects":  {func(_ *sim.Match, b *Brain, _ *people) { b.minds[1].helping = false }, 2},
+		"farther opponent":  {func(m *sim.Match, _ *Brain, _ *people) { m.Players[5].Pos = carrier.Add(sim.Vec{X: 50}) }, 1},
+		"only goalkeeper": {func(m *sim.Match, _ *Brain, _ *people) {
+			m.Players[1].Out, m.Players[2].Out = true, true
+			m.Players[3].Pos = carrier.Add(sim.Vec{Y: 30})
+		}, sim.NoPlayer},
+		"teammates far away": {func(m *sim.Match, _ *Brain, _ *people) {
+			m.Players[1].Pos, m.Players[2].Pos = sim.Vec{X: 100, Y: 180}, sim.Vec{X: 100, Y: 100}
+		}, sim.NoPlayer},
+	} {
+		m, b, human := newMatch(), New(1), people{0: true}
+		for i := 4; i < 8; i++ {
+			m.Players[i].Pos = sim.Vec{X: 700, Y: 40 * float64(i)}
+		}
+		m.Players[0].Pos = carrier
+		m.Players[1].Pos = carrier.Add(sim.Vec{Y: 40})
+		m.Players[2].Pos = carrier.Add(sim.Vec{Y: -60})
+		m.Players[4].Pos = carrier.Add(sim.Vec{X: 20})
+		give(m, 0)
+		m.Players[0].Charge = protectFrom
+		for i := range b.minds {
+			b.minds[i].helping = true
+		}
+		tt.change(m, b, &human)
+		for i := 1; i < sim.TeamSize; i++ {
+			want := sim.NoPlayer
+			if i == tt.escort {
+				want = 4
+			}
+			if got := b.threat(m, human, i); got != want {
+				t.Errorf("%s: player %d goes for %d, want %d", name, i, got, want)
+			}
+		}
+	}
+}
+
+// TestTeammatesProtectCharge has a person charge with an opponent beside them
+// who does nothing. Usually a teammate nearby knocks the opponent over in time.
+func TestTeammatesProtectCharge(t *testing.T) {
+	const seeds = 40
+	protected := func(charging bool) (n int) {
+		for seed := range uint64(seeds) {
+			m := newMatch()
+			bench(m, 5, 6, 7)
+			m.Players[0].Pos = sim.Vec{X: 400, Y: 180}
+			m.Players[1].Pos = sim.Vec{X: 380, Y: 230}
+			m.Players[4].Pos = sim.Vec{X: 430, Y: 180}
+			give(m, 0)
+			if charging {
+				m.Players[0].Charge = protectFrom
+			}
+			b := New(seed)
+			in := make([]sim.Input, len(m.Players))
+			for range 40 {
+				b.Inputs(m, []int{0, 4}, in)
+				in[0].Shoot = charging
+				m.Step(in)
+				if m.Players[4].Stun > 0 {
+					n++
+					break
+				}
+			}
+		}
+		return n
+	}
+	with, without := protected(true), protected(false)
+	t.Logf("opponent knocked over in %d of %d charges, and %d times without charging", with, seeds, without)
+	if with < seeds/2 {
+		t.Errorf("only %d of %d charges were protected", with, seeds)
+	}
+	if without > seeds/10 {
+		t.Errorf("knocked the opponent over %d of %d times although nobody was charging", without, seeds)
+	}
+}
+
 func TestKeeperIsReplacedAfterKnockout(t *testing.T) {
 	m := newMatch()
 	if !isKeeper(m, people{}, 3) || isKeeper(m, people{}, 2) {
