@@ -27,6 +27,7 @@ func main() {
 
 	ebiten.SetWindowTitle("Deathrow Demake")
 	ebiten.SetWindowSize(game.ScreenWidth*windowScale, game.ScreenHeight*windowScale)
+	ebiten.SetWindowSizeLimits(game.ScreenWidth, game.ScreenHeight, -1, -1)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
 	open := game.NewTitle

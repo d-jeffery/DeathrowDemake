@@ -67,3 +67,26 @@ func TestPulseRadius(t *testing.T) {
 		t.Errorf("radius goes from %v to %v, then %v", first, last, pulseRadius(period))
 	}
 }
+
+func TestFit(t *testing.T) {
+	for _, tt := range []struct {
+		width, height int
+		scale, x, y   float64
+	}{
+		{320, 240, 1, 0, 0},
+		{960, 720, 3, 0, 0},
+		{1000, 725, 3, 20, 2},
+		{959, 719, 2, 159, 119},
+		{2000, 250, 1, 840, 5},
+		{160, 120, 0.5, 0, 0},
+		{200, 150, 0.625, 0, 0},
+		{160, 1000, 0.5, 0, 440},
+		{1000, 120, 0.5, 420, 0},
+	} {
+		scale, x, y := fit(tt.width, tt.height)
+		if scale != tt.scale || x != tt.x || y != tt.y {
+			t.Errorf("fit(%d, %d) = %v, %v, %v; want %v, %v, %v",
+				tt.width, tt.height, scale, x, y, tt.scale, tt.x, tt.y)
+		}
+	}
+}
