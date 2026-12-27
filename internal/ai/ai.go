@@ -39,7 +39,12 @@ const (
 
 	keeperDepth = 26    // how far in front of the hoop the goalkeeper stands
 	keeperReach = 75    // how far from the hoop the goalkeeper goes for the disc
+	reliefRange = 90    // a human this close to their hoop guards it, so the goalkeeper plays outfield
 	guardChance = 0.005 // per tick and point of defence, of the goalkeeper tackling a carrier near the hoop
+
+	crowdRange  = 90  // opponents this close to their hoop crowd it
+	clearFrom   = 350 // how near to the hoop the carrier is when teammates make room
+	clearChance = 0.6 // per tick, of lunging at a crowding opponent in reach
 )
 
 type role int
@@ -50,6 +55,7 @@ const (
 	roleChase             // get to a free disc
 	rolePress             // go at the opposing carrier, hit and lunge
 	roleGuard             // block the carrier's way to the hoop and tackle them
+	roleClear             // knock the foe out of the carrier's way
 	roleFight             // go after the foe in the grudge
 	roleFlee              // get away from them
 	roleCarry             // advance with the disc
@@ -72,6 +78,9 @@ type mind struct {
 	held        int
 	// beside counts the ticks a presser has had the carrier in reach.
 	beside int
+
+	// foe is who to knock over in roleClear.
+	foe int
 
 	mate      int
 	aim       sim.Vec
@@ -330,6 +339,10 @@ func (b *Brain) decide(m *sim.Match, human people, i int) {
 		home := homeSpot(i)
 		md.target = sim.Vec{X: home.X + (disc.X-sim.CourtWidth/2)*0.6, Y: home.Y + (disc.Y-home.Y)*0.2}
 	case m.Players[holder].Team == p.Team:
+		if foe := crowding(m, p.Team); foe != sim.NoPlayer {
+			md.role, md.foe = roleClear, foe
+			return
+		}
 		if md.spotTicks <= 0 {
 			md.spot, md.spotTicks = b.openSpot(m, i), 60
 		}
@@ -358,6 +371,31 @@ func (b *Brain) goesForDisc(m *sim.Match, human people, i int) bool {
 		}
 	}
 	return best == i
+}
+
+// crowding returns the opponent to knock over when the carrier of team is near
+// the hoop and two or more opponents crowd it, as shots seldom get past two. It
+// is the one furthest from the hoop, since the goalkeeper stands closest.
+// Otherwise it is sim.NoPlayer.
+func crowding(m *sim.Match, team int) int {
+	goal := targetHoop(m, team)
+	if dist(m.Players[m.Disc.Holder].Pos, goal) > clearFrom {
+		return sim.NoPlayer
+	}
+	front, frontDist, count := sim.NoPlayer, 0.0, 0
+	for j := range m.Players {
+		o := &m.Players[j]
+		if d := dist(o.Pos, goal); o.Team != team && o.CanAct() && d < crowdRange {
+			count++
+			if d > frontDist {
+				front, frontDist = j, d
+			}
+		}
+	}
+	if count < 2 {
+		return sim.NoPlayer
+	}
+	return front
 }
 
 // openSpot looks for a place ahead of the carrier where a pass can arrive.
@@ -466,6 +504,11 @@ func (b *Brain) act(m *sim.Match, i int) sim.Input {
 				return sim.Input{Move: unit(prey.Sub(p.Pos)), Lunge: true}
 			}
 			return sim.Input{Move: toward(m, i, own.Add(unit(prey.Sub(own)).Scale(keeperDepth)))}
+		}
+	case roleClear:
+		if h := m.Disc.Holder; h != sim.NoPlayer && m.Players[h].Team == p.Team {
+			to := m.Players[md.foe].Pos.Sub(p.Pos)
+			return sim.Input{Move: unit(to), Lunge: to.Len() < lungeRange && b.chance(clearChance)}
 		}
 	case roleFight:
 		g := &b.grudges[i]
@@ -707,16 +750,23 @@ func laneClearance(m *sim.Match, team int, from, to sim.Vec) float64 {
 // isKeeper reports whether player i is their team's goalkeeper: the last in
 // the formation who is still in and free to do it. The carrier and players whom
 // humans control are not, so the next one covers for them. A team's only player left
-// stays outfield, or nobody would go for the disc.
+// stays outfield, or nobody would go for the disc. While a human guards the hoop,
+// their team has no goalkeeper: two of them would stop nearly every shot.
 func isKeeper(m *sim.Match, human people, i int) bool {
+	own := ownHoop(m, m.Players[i].Team)
 	last, in := sim.NoPlayer, 0
 	for j := range m.Players {
-		if p := &m.Players[j]; p.Team != m.Players[i].Team || p.Out {
+		p := &m.Players[j]
+		if p.Team != m.Players[i].Team || p.Out {
 			continue
 		}
 		in++
-		if !human[j] && j != m.Disc.Holder {
+		switch {
+		case j == m.Disc.Holder:
+		case !human[j]:
 			last = j
+		case p.CanAct() && dist(p.Pos, own) < reliefRange:
+			return false
 		}
 	}
 	return i == last && in > 1

@@ -50,6 +50,7 @@ Player 1 leads the red team and has a yellow ring. Player 2 leads the blue team,
 - **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down and loses some health, teammates included, and strong teams hit harder. You barely move during the second half of the charge, so find some space first. Hold it too long and you hurt and stun yourself.
 - **Getting the disc:** a kick or a lunge knocks it loose; punches don't.
 - **Lunge at anyone:** it knocks down the first opponent it reaches, with or without the disc, for longer if your team is strong. It does no damage, and a miss leaves you open for a moment.
+- **Guard the hoop yourself:** while you stay close to it, your goalkeeper leaves it to you and joins the play.
 - **Block or roll:** hold block while standing still to stop punches and lunges from the front. A blocked punch leaves the attacker open for a moment, but a kick still gets through. Add a direction to roll instead: nothing hits you during the roll, not even a Deathrow, but you need a moment to get up. Both cancel a shot you were charging.
 - **Look after your health.** Only a little comes back between rounds, and a player who runs out is gone for the rest of the match. You can hurt your own teammates too.
 
