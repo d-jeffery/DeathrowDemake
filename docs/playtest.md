@@ -28,6 +28,7 @@ Three bots were added later, so they are only in [playtest-results.md](playtest-
 | Runs to the hoop | Runs right up to the hoop and taps shoot |
 | Rolls to the hoop | The same, but rolls whenever an opponent is near |
 | Defender | Like Casual, but blocks punches, and rolls onward from attacks when it has the disc |
+| Fighter who lunges | Like Fighter, but also lunges at any opponent who is near |
 
 ### Playing as Sea Cats (the default team)
 

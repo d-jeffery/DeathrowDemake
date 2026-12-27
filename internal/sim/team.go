@@ -45,7 +45,7 @@ func (t Team) RunSpeed() float64 {
 	return (110 + 2*float64(t.Speed)) / TicksPerSecond
 }
 
-// tackleStun is how many ticks the team's lunges stun a carrier for.
+// tackleStun is how many ticks the team's lunges knock someone down for.
 func (t Team) tackleStun() int {
 	return 20 + (t.Strength-1)*70/9
 }

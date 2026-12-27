@@ -92,7 +92,29 @@ func TestMissedLunge(t *testing.T) {
 	}
 }
 
-func TestLungeIgnoresOthers(t *testing.T) {
+func TestLungeMisses(t *testing.T) {
+	for name, victim := range map[string]Player{
+		"knocked out":      {Out: true},
+		"protected":        {guard: 100},
+		"tackled just now": {tackled: 100},
+	} {
+		m := ring(attacker(), rival(20))
+		victim.Team, victim.Pos, victim.HitBy = 1, m.Players[1].Pos, NoPlayer
+		if !victim.Out {
+			victim.Health = MaxHealth
+		}
+		m.Players[1] = victim
+		m.Players = append(m.Players, Player{Team: 1, Pos: Vec{600, 300}, Health: MaxHealth, HitBy: NoPlayer})
+		for range lungeTicks {
+			m.Step([]Input{{Lunge: true, Move: right}})
+		}
+		if m.Players[1].Stun != 0 || m.Players[0].Recover == 0 {
+			t.Errorf("%s: stun %d, recovery %d; want a miss", name, m.Players[1].Stun, m.Players[0].Recover)
+		}
+	}
+}
+
+func TestLungeSparesTeammates(t *testing.T) {
 	m := setup(
 		Player{Pos: Vec{230, 100}, Facing: right},
 		Player{Team: 0, Pos: Vec{200, 100}, Facing: right},
@@ -101,15 +123,113 @@ func TestLungeIgnoresOthers(t *testing.T) {
 	if m.Disc.Holder != 0 || m.Players[0].Stun != 0 {
 		t.Error("lunge tackled a teammate")
 	}
+}
 
-	m = setup(
-		Player{Pos: Vec{500, 300}, Facing: right},
-		Player{Team: 1, Pos: Vec{200, 100}, Facing: right},
-		Player{Team: 0, Pos: Vec{230, 100}, Facing: right},
-	)
-	lungeAt(m, lungeTicks)
-	if m.Players[2].Stun != 0 {
-		t.Error("lunge stunned a player without the disc")
+func TestLungeKnocksDownPlayersWithoutTheDisc(t *testing.T) {
+	stun := func(strength int) int {
+		m := ring(attacker(), rival(35))
+		m.Teams[0].Strength = strength
+		for range lungeTicks {
+			m.Step([]Input{{Lunge: true, Move: right}})
+			if p := m.Players[1]; p.Stun > 0 {
+				if m.Players[0].Recover != 0 || p.Health != MaxHealth {
+					t.Errorf("recovery %d, victim's health %v; want a hit without damage", m.Players[0].Recover, p.Health)
+				}
+				return p.Stun
+			}
+		}
+		return 0
+	}
+	if weak, strong := stun(1), stun(10); weak == 0 || strong <= weak {
+		t.Errorf("stun = %d for strength 1, %d for strength 10", weak, strong)
+	}
+}
+
+func TestLungePrefersTheCarrier(t *testing.T) {
+	for carrier := 1; carrier <= 2; carrier++ {
+		// The carrier is the further one, but within reach at the same time.
+		m := ring(attacker(), Player{Team: 1, Pos: Vec{318, 92}}, Player{Team: 1, Pos: Vec{318, 92}})
+		m.Players[carrier].Pos = Vec{318, 109}
+		m.Disc = Disc{State: DiscHeld, Holder: carrier, Pos: carriedPos(&m.Players[carrier])}
+		m.Step([]Input{{Lunge: true, Move: right}})
+		if m.Players[carrier].Stun == 0 || m.Players[3-carrier].Stun != 0 {
+			t.Errorf("carrier %d: stun %d, the other %d; want only the carrier down", carrier, m.Players[carrier].Stun, m.Players[3-carrier].Stun)
+		}
+	}
+}
+
+func TestLungingAtEachOther(t *testing.T) {
+	m := ring(attacker(), rival(40))
+	in := []Input{{Lunge: true, Move: right}, {Lunge: true, Move: left}}
+	for range lungeTicks {
+		m.Step(in)
+	}
+	if a, b := m.Players[0].Stun, m.Players[1].Stun; a == 0 || a != b {
+		t.Errorf("stun %d and %d, want both down for as long", a, b)
+	}
+}
+
+// Whoever has been tackled must get up and have time to leave, even with
+// someone next to them who keeps lunging.
+func TestLungesDoNotHoldAnyoneDown(t *testing.T) {
+	for _, carrying := range []bool{false, true} {
+		m := ring(attacker(), rival(20))
+		m.Teams[0].Strength = 10
+		if carrying {
+			m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
+		}
+		down, free := 0, 0
+		for range 300 {
+			// Back to where they were, with the disc far away.
+			m.Players[0].Pos, m.Players[1].Pos = Vec{300, 100}, Vec{320, 100}
+			if down > 0 {
+				m.Disc = Disc{Pos: Vec{600, 340}, Holder: NoPlayer, thrower: NoPlayer}
+			}
+			m.Step([]Input{{Lunge: true, Move: right}})
+			if m.Players[1].Stun > 0 {
+				if free > 0 {
+					break
+				}
+				down++
+			} else if down > 0 {
+				free++
+			}
+		}
+		if down != m.Teams[0].tackleStun() {
+			t.Errorf("carrying %v: down for %d ticks, want %d", carrying, down, m.Teams[0].tackleStun())
+		}
+		if free < guardTicks || free > guardTicks+lungeTicks+lungeRecovery {
+			t.Errorf("carrying %v: free for %d ticks after getting up", carrying, free)
+		}
+	}
+}
+
+// A tackled carrier can be hit while down, but nobody else can.
+func TestPunchingATackledPlayer(t *testing.T) {
+	for _, carrying := range []bool{false, true} {
+		m := ring(attacker(), rival(20))
+		if carrying {
+			m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
+		}
+		m.Step([]Input{{Lunge: true, Move: right}})
+		if m.Players[1].Stun == 0 {
+			t.Fatal("not tackled")
+		}
+		m.Disc = Disc{Pos: Vec{600, 340}, Holder: NoPlayer, thrower: NoPlayer}
+		press(m, moves[Punch].total)
+		if hit := m.Players[1].Health < MaxHealth; hit != carrying {
+			t.Errorf("carrying %v: hit while down is %v", carrying, hit)
+		}
+	}
+}
+
+// Knocking down someone who is down for longer must not help them up.
+func TestLungeNeverShortensAStun(t *testing.T) {
+	m := ring(attacker(), rival(20))
+	m.Players[1].Stun = deathrowStun
+	m.Step([]Input{{Lunge: true, Move: right}})
+	if got := m.Players[1].Stun; got < deathrowStun-1 {
+		t.Errorf("stun = %d, want %d", got, deathrowStun-1)
 	}
 }
 
