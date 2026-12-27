@@ -18,7 +18,7 @@ const (
 	deathrowStun   = 100
 
 	// deathrowDamage is for a thrower of average strength.
-	deathrowDamage   = 9.0
+	deathrowDamage   = 7.0
 	overchargeDamage = 10
 
 	// recatchDelay stops the thrower from catching their own throw.
