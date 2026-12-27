@@ -93,13 +93,17 @@ func TestBlockedPunchLeavesAttackerOpen(t *testing.T) {
 }
 
 func TestBlockStopsLunge(t *testing.T) {
-	m := ring(attacker(), rival(40))
-	m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
-	for range lungeTicks {
-		m.Step([]Input{{Lunge: true, Move: right}, block})
-	}
-	if m.Disc.Holder != 1 || m.Players[1].Stun != 0 || m.Players[0].Recover == 0 {
-		t.Errorf("holder %d, stun %d, recovery %d; want the lunge stopped", m.Disc.Holder, m.Players[1].Stun, m.Players[0].Recover)
+	for _, holder := range []int{1, NoPlayer} {
+		m := ring(attacker(), rival(40))
+		if holder == 1 {
+			m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
+		}
+		for range lungeTicks {
+			m.Step([]Input{{Lunge: true, Move: right}, block})
+		}
+		if m.Disc.Holder != holder || m.Players[1].Stun != 0 || m.Players[0].Recover == 0 {
+			t.Errorf("holder %d, stun %d, recovery %d; want the lunge stopped", m.Disc.Holder, m.Players[1].Stun, m.Players[0].Recover)
+		}
 	}
 }
 
@@ -184,15 +188,19 @@ func TestOneRollPerPress(t *testing.T) {
 }
 
 func TestNothingHitsARollingPlayer(t *testing.T) {
-	for _, attack := range []Input{{Attack: true}, {Lunge: true, Move: right}} {
+	for i, attack := range []Input{{Attack: true}, {Lunge: true, Move: right}, {Lunge: true, Move: right}} {
 		m := ring(attacker(), rival(18))
-		m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
+		holder := NoPlayer
+		if i < 2 {
+			holder = 1
+			m.Disc = Disc{State: DiscHeld, Holder: 1, Pos: carriedPos(&m.Players[1])}
+		}
 		m.Players[1].Roll = 1000
 		m.Players[1].Facing = Vec{} // on the spot
 		for range 100 {
 			m.Step([]Input{attack})
 		}
-		if p := m.Players[1]; p.Health != MaxHealth || p.Stun != 0 || m.Disc.Holder != 1 {
+		if p := m.Players[1]; p.Health != MaxHealth || p.Stun != 0 || m.Disc.Holder != holder {
 			t.Errorf("%+v: health %d, stun %d, holder %d; want no effect", attack, p.Health, p.Stun, m.Disc.Holder)
 		}
 	}

@@ -143,9 +143,15 @@ Our own interpretation where the source is silent. Tuning constants are at the t
 - After a goal the hoop ejects the disc toward the centre spot. Nobody can touch it for the first second (`Disc.Eject`); with less, the scoring team could shoot again at once.
 - Contacts are resolved in order along the disc's path within a tick, so a player in front of the hoop blocks the goal.
 
-## Steal rules
+## Lunge rules
 
-A lunge is a short dash that can't be steered. Touching an opposing carrier knocks the disc loose and stuns them, for longer the stronger the tackling team; missing leaves the lunger unable to act for half a second. Lunges ignore everyone without the disc. The tackler can't pick the disc up at once, and every victim must stay stunned longer than that delay (`recatchDelay`).
+A lunge is a short dash that can't be steered. It knocks down the first opponent it reaches, for longer the stronger the lunging team, and a carrier also loses the disc. Missing leaves the lunger unable to act for half a second. The tackler can't pick the disc up at once, and every victim must stay stunned longer than that delay (`recatchDelay`).
+
+- If a lunge reaches the carrier and someone else in the same tick, it takes the carrier (`lungeTarget`).
+- `Match.lunge` picks every victim before anyone falls, so two players who lunge at each other both go down.
+- Lunges miss whoever was tackled until shortly after they get up (`Player.tackled`), unless they have the disc again. Otherwise a tackled carrier could be tackled again at once, and anyone else held down for ever. Punches and kicks miss them too, but not a tackled carrier, who can be hit while down.
+- AI players aim their lunges only at the carrier, but can knock down others in the way. They don't dodge lunges when they don't have the disc.
+- Lunging at everyone isn't a winning trick: `Fighter who lunges` does about as well as `Fighter`.
 
 ## Match clock
 
@@ -185,7 +191,7 @@ One held button, `Input.Block`. `Match.Step` blocks if `Move` is zero and otherw
 
 ## Source game
 
-Rules to adapt, from the Wikipedia article. Only the disc, steal, clock and combat rules above are implemented:
+Rules to adapt, from the Wikipedia article. Only the disc, lunge, clock and combat rules above are implemented:
 
 - Two teams of four play four rounds. Play continues without a pause after a goal. Most points wins, or knock out the entire opposing team.
 - Substitutions happen only between rounds.

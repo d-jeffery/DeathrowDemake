@@ -31,6 +31,8 @@ type botPlan struct {
 	fights bool
 	// rolls is for rolling whenever an opponent is near while carrying.
 	rolls bool
+	// lunges is for lunging at every opponent who is near.
+	lunges bool
 	// defends is for blocking punches without the disc, and rolling onward from
 	// attacks with it.
 	defends bool
@@ -49,7 +51,10 @@ var (
 	// guardBot is a casual player who also uses the block button.
 	guardBot = botPlan{name: "Defender", shotRange: 170, charge: 25, defends: true}
 
-	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot, rollBot, guardBot}
+	// lungeBot fights and also lunges at whoever is near.
+	lungeBot = botPlan{name: "Fighter who lunges", shotRange: 170, charge: 25, fights: true, lunges: true}
+
+	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot, rollBot, guardBot, lungeBot}
 )
 
 // humanTeam is the team the bots play for, like the first person.
@@ -157,7 +162,8 @@ func (b *bot) defend(m *sim.Match, then botView) sim.Input {
 		}
 		if near != sim.NoPlayer {
 			to := then.players[near].Pos.Sub(me)
-			return sim.Input{Move: keyboardDir(to), Shoot: nearDist < hitRange && swing}
+			lunge := b.plan.lunges && nearDist < lungeFrom && b.tick%30 == 0
+			return sim.Input{Move: keyboardDir(to), Shoot: nearDist < hitRange && swing, Lunge: lunge}
 		}
 	}
 
@@ -344,6 +350,10 @@ func TestNoPlanWinsAlone(t *testing.T) {
 
 	if r := run(brawlerBot); r.won > matches*3/4 {
 		t.Errorf("only fighting won %d of %d matches", r.won, matches)
+	}
+
+	if r := run(lungeBot); r.won > matches*3/4 {
+		t.Errorf("only lunging and fighting won %d of %d matches", r.won, matches)
 	}
 
 	if r := run(rollBot); r.won > matches*3/5 {

@@ -67,8 +67,8 @@ type Input struct {
 	Pass bool
 	// Shoot charges a shot while true and fires when it becomes false.
 	Shoot bool
-	// Lunge starts a dash along the facing direction, which knocks the disc
-	// from an opposing carrier. Set it for a single tick; carriers ignore it.
+	// Lunge starts a dash along the facing direction, which knocks down the
+	// first opponent it reaches. Set it for a single tick; carriers ignore it.
 	Lunge bool
 	// Attack starts the next punch or kick of the combo. Set it for a single
 	// tick per press; carriers ignore it.
@@ -116,6 +116,9 @@ type Player struct {
 	queued bool
 	// guard is how many more ticks punches and kicks miss the player.
 	guard int
+	// tackled is how many more ticks lunges miss the player, unless they have
+	// the disc. Without it, a tackled carrier could be tackled again at once.
+	tackled int
 	// slide is the velocity left over from a shove.
 	slide Vec
 	// rolled means the block button has been held since the last roll.
@@ -213,9 +216,7 @@ func (m *Match) Step(inputs []Input) {
 		if p.Out {
 			continue
 		}
-		if p.guard > 0 {
-			p.guard--
-		}
+		p.guard, p.tackled = max(0, p.guard-1), max(0, p.tackled-1)
 		blocking := p.Blocking
 		p.Blocking = false
 		if !in.Block {
@@ -289,9 +290,7 @@ func (m *Match) Step(inputs []Input) {
 		m.faceNearest(i)
 	}
 	m.strike(strikes)
-	for _, i := range lunges {
-		m.lunge(i)
-	}
+	m.lunge(lunges)
 	m.separate()
 	m.stepDisc()
 	m.checkKnockouts()
@@ -337,34 +336,77 @@ func (m *Match) separate() {
 	}
 }
 
-// lunge tackles an opposing carrier whom player i's dash has reached.
-func (m *Match) lunge(i int) {
-	p := &m.Players[i]
-	team := m.Teams[p.Team]
-	if p.Lunge == 0 {
-		return // interrupted by a hit this tick
-	}
-	p.Lunge--
+// tackle is a lunge that has reached an opponent.
+type tackle struct {
+	by, victim       int
+	carrier, blocked bool
+}
 
-	if h := m.Disc.Holder; h != NoPlayer && m.Players[h].Team != p.Team && m.Players[h].Roll == 0 {
-		victim := &m.Players[h]
-		if p.Pos.Sub(victim.Pos).Len() <= 2*PlayerRadius+lungeMargin || p.Pos.Sub(m.Disc.Pos).Len() <= reach {
+// lunge resolves the lunges of the given players. Everyone's victim is chosen
+// before anyone falls, so that two players who lunge at each other both do.
+func (m *Match) lunge(lungers []int) {
+	var tackles []tackle
+	for _, i := range lungers {
+		p := &m.Players[i]
+		if p.Lunge == 0 {
+			continue // interrupted by a hit this tick
+		}
+		p.Lunge--
+		if v := m.lungeTarget(i); v != NoPlayer {
 			p.Lunge = 0
-			if victim.blocks(p.Pos) {
-				p.Recover = lungeRecovery
-				return
+			t := tackle{by: i, victim: v, carrier: m.Disc.Holder == v, blocked: m.Players[v].blocks(p.Pos)}
+			tackles = append(tackles, t)
+			if !t.blocked {
+				continue
 			}
-			m.release(h, DiscLoose, p.Facing.Scale(team.knockSpeed()))
-			// The tackler has to chase the disc like everyone else. The victim
-			// is stunned for longer than the delay.
-			m.Disc.thrower = i
-			victim.stun(team.tackleStun())
-			return
+		}
+		if p.Lunge == 0 {
+			p.Recover = lungeRecovery
 		}
 	}
-	if p.Lunge == 0 {
-		p.Recover = lungeRecovery
+
+	for _, t := range tackles {
+		if t.blocked {
+			continue
+		}
+		p, victim := &m.Players[t.by], &m.Players[t.victim]
+		team := m.Teams[p.Team]
+		if m.Disc.Holder == t.victim {
+			m.release(t.victim, DiscLoose, p.Facing.Scale(team.knockSpeed()))
+			// The tackler has to chase the disc like everyone else. The victim
+			// is stunned for longer than the delay.
+			m.Disc.thrower = t.by
+		}
+		victim.stun(max(victim.Stun, team.tackleStun()))
+		victim.tackled = victim.Stun + guardTicks
+		if !t.carrier {
+			victim.guard = victim.tackled
+		}
 	}
+}
+
+// lungeTarget returns the opponent whom player i's dash has reached, or
+// NoPlayer: the carrier if it can, otherwise the nearest.
+func (m *Match) lungeTarget(i int) int {
+	p := &m.Players[i]
+	target, nearest := NoPlayer, 2*PlayerRadius+lungeMargin
+	for j := range m.Players {
+		o := &m.Players[j]
+		if o.Team == p.Team || o.Out || o.Roll > 0 {
+			continue
+		}
+		d := p.Pos.Sub(o.Pos).Len()
+		if m.Disc.Holder == j {
+			if d <= 2*PlayerRadius+lungeMargin || p.Pos.Sub(m.Disc.Pos).Len() <= reach {
+				return j
+			}
+			continue
+		}
+		if o.tackled == 0 && o.guard == 0 && d <= nearest {
+			target, nearest = j, d
+		}
+	}
+	return target
 }
 
 // roll moves the player through one tick of a roll.

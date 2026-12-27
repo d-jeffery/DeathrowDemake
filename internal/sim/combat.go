@@ -16,7 +16,7 @@ const (
 	attackArc = 0.5
 	// strikeTicks is how long a move counts as Striking.
 	strikeTicks = 6
-	// guardTicks is how long after a kick's stun the victim stays safe.
+	// guardTicks is how long after the stun of a kick or lunge the victim stays safe.
 	guardTicks = 30
 	// slideKeep is the fraction of a shove's speed kept each tick.
 	slideKeep = 0.8

@@ -232,8 +232,8 @@ func TestKnockout(t *testing.T) {
 	}
 }
 
-// TestOrderOfPlayersDoesNotMatter has someone attack or lunge at a carrier who
-// is running away, at every distance. Which of them moves first within a tick
+// TestOrderOfPlayersDoesNotMatter has someone attack or lunge at a player who
+// is running away, with and without the disc, at every distance. Which of them moves first within a tick
 // must make no difference.
 func TestOrderOfPlayersDoesNotMatter(t *testing.T) {
 	for _, tt := range []struct{ in, flight Input }{
@@ -244,14 +244,17 @@ func TestOrderOfPlayersDoesNotMatter(t *testing.T) {
 		{Input{Attack: true}, Input{Block: true}},
 		{Input{Lunge: true}, Input{Block: true}},
 	} {
-		for gap := 10; gap < 60; gap++ {
+		for gap := 10; gap < 110; gap++ {
+			carrying, gap := gap < 60, 10+(gap-10)%50
 			var hit [2]bool
 			for first := range 2 {
 				m := ring(attacker(), attacker())
 				chaser, runner := first, 1-first
 				m.Players[chaser].Team = 1
 				m.Players[runner].Pos.X += float64(gap)
-				m.Disc = Disc{State: DiscHeld, Holder: runner, Pos: carriedPos(&m.Players[runner])}
+				if carrying {
+					m.Disc = Disc{State: DiscHeld, Holder: runner, Pos: carriedPos(&m.Players[runner])}
+				}
 				inputs := make([]Input, 2)
 				inputs[chaser], inputs[runner] = tt.in, tt.flight
 				for range lungeTicks {
@@ -260,7 +263,7 @@ func TestOrderOfPlayersDoesNotMatter(t *testing.T) {
 				}
 			}
 			if hit[0] != hit[1] {
-				t.Errorf("%+v from %d away: hit = %v, depending on the order", tt, gap, hit)
+				t.Errorf("%+v from %d away, carrying %v: hit = %v, depending on the order", tt, gap, carrying, hit)
 			}
 		}
 	}

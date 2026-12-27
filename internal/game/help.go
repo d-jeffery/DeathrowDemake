@@ -62,6 +62,8 @@ var helpPages = []helpPage{
 		"  disc pulses green. It hurts and knocks down the",
 		"  first player it hits, teammates included.",
 		"- Hold it too long and you hurt yourself.",
+		"- A lunge knocks down any opponent it reaches,",
+		"  but a miss leaves you open for a moment.",
 		"- A block stops punches and lunges from the",
 		"  front, but not kicks or Deathrows.",
 		"- Nothing hits you while you roll, but then you",
