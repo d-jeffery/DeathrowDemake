@@ -12,6 +12,8 @@ The [browser version](https://daniel-jeffery.me/DeathrowDemake/) always has the 
 - A pause screen, to continue the match or go back to the menu: press Enter, Escape, Start or Back, or switch to another window
 - Block with I, V or B: stand still and hold it to stop punches and lunges from the front, until a kick breaks through. With a direction you roll out of the way instead, even of a Deathrow. The computer's players do both too
 - An automatic pause when a gamepad in use disconnects
+- A title screen, which leads to the team selection and the help
+- A help screen with the controls and the most important rules; it also opens while a match is paused, with L, C or Y
 
 ### Changed
 

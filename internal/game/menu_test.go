@@ -24,7 +24,11 @@ func tap(g *Game, inputs ...buttons) {
 	}
 }
 
-func openTestMenu() *Game { return NewMenu(sim.Teams[0], sim.Teams[2], 7) }
+func openTestMenu() *Game {
+	g := &Game{}
+	g.openMenu(sim.Teams[0], sim.Teams[2], 7)
+	return g
+}
 
 func TestMenuOpensOnGivenTeams(t *testing.T) {
 	g := openTestMenu()
@@ -81,7 +85,6 @@ func TestMenuChangesSide(t *testing.T) {
 		{"left", pressLeft, 0},
 		{"right again", pressRight, 1},
 		{"back", pressBack, 0},
-		{"back at the start", pressBack, 0},
 	} {
 		tap(g, step.in)
 		if g.menu.side != step.side {
@@ -183,7 +186,7 @@ func TestMenuTextFits(t *testing.T) {
 	m := sim.NewMatch(sim.Teams[0], sim.Teams[1])
 	m.Over = true
 	_, after := announcement(m)
-	for _, text := range []string{(&menu{side: 0}).help(), (&menu{side: 1}).help(), after, pauseHelp} {
+	for _, text := range []string{(&menu{side: 0}).help(), (&menu{side: 1}).help(), after, pauseHelp, titleHint, helpHint} {
 		if w := glyphWidth * (len(text) + 3); w > ScreenWidth {
 			t.Errorf("%q is %d pixels wide", text, w)
 		}

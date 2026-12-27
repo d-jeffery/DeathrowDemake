@@ -23,7 +23,7 @@ func main() {
 	ebiten.SetWindowSize(game.ScreenWidth*windowScale, game.ScreenHeight*windowScale)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
-	open := game.NewMenu
+	open := game.NewTitle
 	if flag.NFlag() > 0 {
 		open = game.New // the teams are already chosen
 	}

@@ -211,6 +211,27 @@ const (
 
 func gamepad(id ebiten.GamepadID) device { return firstGamepad + device(id) }
 
+// action is a button of the game: two keys and a gamepad button that all do the
+// same. Screens take the names they show from it.
+type action struct {
+	keys   [2]ebiten.Key
+	button ebiten.StandardGamepadButton
+	// buttonName is what Xbox gamepads call the button.
+	buttonName string
+}
+
+var (
+	passButton  = action{[2]ebiten.Key{ebiten.KeyJ, ebiten.KeyZ}, ebiten.StandardGamepadButtonRightBottom, "A"}
+	shootButton = action{[2]ebiten.Key{ebiten.KeyK, ebiten.KeyX}, ebiten.StandardGamepadButtonRightLeft, "X"}
+	lungeButton = action{[2]ebiten.Key{ebiten.KeyL, ebiten.KeyC}, ebiten.StandardGamepadButtonRightTop, "Y"}
+	blockButton = action{[2]ebiten.Key{ebiten.KeyI, ebiten.KeyV}, ebiten.StandardGamepadButtonRightRight, "B"}
+)
+
+// name is one key and the gamepad button, for short hints.
+func (a action) name() string { return a.keys[0].String() + " or " + a.buttonName }
+
+func (a action) keyNames() string { return a.keys[0].String() + " or " + a.keys[1].String() }
+
 // reading is what is pressed on one device.
 type reading struct {
 	device      device
@@ -267,6 +288,12 @@ func (g *Game) sample(readings []reading, added []ebiten.GamepadID, justDisconne
 	in.lostGamepad = disconnected
 	return in
 }
+
+// anyone returns everybody's input as one, for screens that people share.
+func (b buttons) anyone() sim.Input { return merge(b.play[0], b.play[1]) }
+
+// confirm reports whether someone pressed a button that confirms a choice.
+func (b buttons) confirm() bool { return b.start || b.anyone().Pass }
 
 // assign gives the second person their device, and the first person the
 // keyboard and the first gamepad, unless the second has it.
@@ -344,10 +371,10 @@ func readKeyboard() sim.Input {
 	}
 	// Pass only on the press, so that holding the button does not pass again
 	// as soon as control moves to the receiver.
-	in.Pass = inpututil.IsKeyJustPressed(ebiten.KeyJ) || inpututil.IsKeyJustPressed(ebiten.KeyZ)
-	in.Shoot = anyPressed(ebiten.KeyK, ebiten.KeyX)
-	in.Lunge = inpututil.IsKeyJustPressed(ebiten.KeyL) || inpututil.IsKeyJustPressed(ebiten.KeyC)
-	in.Block = anyPressed(ebiten.KeyI, ebiten.KeyV)
+	in.Pass = slices.ContainsFunc(passButton.keys[:], inpututil.IsKeyJustPressed)
+	in.Shoot = anyPressed(shootButton.keys[:]...)
+	in.Lunge = slices.ContainsFunc(lungeButton.keys[:], inpututil.IsKeyJustPressed)
+	in.Block = anyPressed(blockButton.keys[:]...)
 	return in
 }
 
@@ -370,10 +397,10 @@ func readGamepad(id ebiten.GamepadID) sim.Input {
 	if ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonLeftBottom) {
 		in.Move.Y++
 	}
-	in.Pass = inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightBottom)
-	in.Shoot = ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonRightLeft)
-	in.Lunge = inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonRightTop)
-	in.Block = ebiten.IsStandardGamepadButtonPressed(id, ebiten.StandardGamepadButtonRightRight)
+	in.Pass = inpututil.IsStandardGamepadButtonJustPressed(id, passButton.button)
+	in.Shoot = ebiten.IsStandardGamepadButtonPressed(id, shootButton.button)
+	in.Lunge = inpututil.IsStandardGamepadButtonJustPressed(id, lungeButton.button)
+	in.Block = ebiten.IsStandardGamepadButtonPressed(id, blockButton.button)
 	return in
 }
 

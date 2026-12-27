@@ -42,7 +42,7 @@ func TestPauseStopsEverything(t *testing.T) {
 				t.Fatalf("%s: wrong pause state after %s", name, button)
 			}
 			for range 100 {
-				tap(g, buttons{play: [maxPeople]sim.Input{{Move: sim.Vec{Y: 1}, Pass: true, Lunge: true, Shoot: true}}})
+				tap(g, buttons{play: [maxPeople]sim.Input{{Move: sim.Vec{Y: 1}, Pass: true, Shoot: true}}})
 			}
 			g.update(pressStart)
 			if g.paused {
@@ -64,9 +64,9 @@ func TestPressesWhilePausedDoNothingLater(t *testing.T) {
 	g := newGame(0, 1)
 	g.match.Disc.Pos = sim.Vec{X: 600, Y: 20}
 	held := buttons{play: [maxPeople]sim.Input{{Shoot: true}}}
-	tap(g, pressStart, buttons{play: [maxPeople]sim.Input{{Pass: true, Lunge: true, Shoot: true}}})
+	tap(g, pressStart, buttons{play: [maxPeople]sim.Input{{Pass: true, Shoot: true}}})
 	resume := held
-	resume.start = true
+	resume.start, resume.play[0].Lunge = true, true
 	g.update(resume)
 	g.update(held)
 	p := &g.match.Players[0]

@@ -42,7 +42,14 @@ const (
 
 func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(floorColor)
-	if g.menu != nil {
+	switch {
+	case g.help != nil:
+		g.help.draw(screen)
+		return
+	case g.title != nil:
+		g.title.draw(screen)
+		return
+	case g.menu != nil:
 		g.drawMenu(screen)
 		return
 	}
@@ -103,7 +110,7 @@ func (g *Game) drawText(screen *ebiten.Image) {
 	printCentred(screen, detail, panelY+16)
 }
 
-const pauseHelp = "Enter/Start: resume   Esc/Back: menu"
+var pauseHelp = "Enter/Start: resume  Esc/Back: menu  " + lungeButton.name() + ": help"
 
 // announcement returns the two lines to show over the court between rounds and
 // after the match. They are empty during play.
