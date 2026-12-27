@@ -167,3 +167,35 @@ func TestImpactStartsOneBlast(t *testing.T) {
 		t.Error("the blast did not end")
 	}
 }
+
+// TestHeldBlockDoesNotCarryOver holds block and a direction while control moves
+// to another player, who must not roll until the button is pressed again.
+func TestHeldBlockDoesNotCarryOver(t *testing.T) {
+	held := sim.Input{Move: sim.Vec{Y: 1}, Block: true}
+	pressed := held
+	pressed.Pass = true
+	for name, change := range map[string]func(g *Game){
+		"switching":    func(g *Game) { g.step(pressed) },
+		"gaining disc": func(g *Game) { g.give(1); g.step(held) },
+		"knockout":     func(g *Game) { g.match.Players[0].Out = true; g.step(held) },
+	} {
+		g := newGame(0, 1)
+		g.step(held)
+		change(g)
+		if g.controls.people[0].player != 1 {
+			t.Fatalf("%s: control did not move", name)
+		}
+		p := &g.match.Players[1]
+		for range 10 {
+			g.step(held)
+			if p.Roll > 0 || p.Blocking {
+				t.Fatalf("%s: the new player used a button held from before", name)
+			}
+		}
+		g.step(sim.Input{})
+		g.step(held)
+		if p.Roll == 0 {
+			t.Errorf("%s: pressing again did not roll", name)
+		}
+	}
+}

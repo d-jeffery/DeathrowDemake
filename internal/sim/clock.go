@@ -67,6 +67,8 @@ func (m *Match) lineUp() {
 			Out:    p.Out,
 			Hits:   p.Hits,
 			HitBy:  p.HitBy,
+			// A button held through the break must not start a roll.
+			rolled: true,
 		}
 	}
 }

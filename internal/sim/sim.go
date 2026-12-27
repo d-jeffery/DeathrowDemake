@@ -40,6 +40,12 @@ const (
 	lungeRecovery = 30
 	// lungeMargin lets a lunge connect without the bodies overlapping.
 	lungeMargin = 2.0
+
+	// rollSpeed scales running speed during a roll. With the recovery, rolling
+	// must not cover more ground than running.
+	rollSpeed    = 2.0
+	rollTicks    = 14
+	rollRecovery = 14
 )
 
 // Vec is a position or direction in court coordinates: +X right, +Y down.
@@ -67,6 +73,9 @@ type Input struct {
 	// Attack starts the next punch or kick of the combo. Set it for a single
 	// tick per press; carriers ignore it.
 	Attack bool
+	// Block blocks while true and Move is zero. With a direction it starts a
+	// roll that way instead, once per press.
+	Block bool
 }
 
 type Player struct {
@@ -81,9 +90,14 @@ type Player struct {
 	Charge int
 	// Lunge is how many more ticks the player's lunge lasts.
 	Lunge int
-	// Recover is how many more ticks a missed lunge keeps the player from
-	// acting.
+	// Roll is how many more ticks the player's roll lasts. Everything but other
+	// players' bodies misses them meanwhile.
+	Roll int
+	// Recover is how many more ticks a roll, a missed lunge or a blocked attack
+	// keeps the player from acting.
 	Recover int
+	// Blocking is whether the player blocks what comes from the front.
+	Blocking bool
 
 	Health int
 	// Out marks a knocked-out player, who takes no further part.
@@ -104,6 +118,8 @@ type Player struct {
 	guard int
 	// slide is the velocity left over from a shove.
 	slide Vec
+	// rolled means the block button has been held since the last roll.
+	rolled bool
 }
 
 // CanAct reports whether the player is in play and neither stunned nor
@@ -187,7 +203,7 @@ func (m *Match) Step(inputs []Input) {
 	}
 	// Contact is resolved after everyone has moved, so that neither team gains
 	// from the order of players.
-	var strikes, lunges []int
+	var strikes, lunges, blocks []int
 	for i := range m.Players {
 		var in Input
 		if i < len(inputs) {
@@ -200,6 +216,11 @@ func (m *Match) Step(inputs []Input) {
 		if p.guard > 0 {
 			p.guard--
 		}
+		blocking := p.Blocking
+		p.Blocking = false
+		if !in.Block {
+			p.rolled = false
+		}
 		if p.Stun > 0 {
 			p.Stun--
 			p.shift(p.slide)
@@ -210,6 +231,10 @@ func (m *Match) Step(inputs []Input) {
 			p.Recover--
 			continue
 		}
+		if p.Roll > 0 {
+			p.roll(m.Teams[p.Team].RunSpeed())
+			continue
+		}
 		carrying := m.Disc.Holder == i
 		if p.Attack == NoMove {
 			if p.comboPause > 0 {
@@ -217,7 +242,7 @@ func (m *Match) Step(inputs []Input) {
 			} else {
 				p.combo = 0
 			}
-			if in.Attack && !carrying && p.Lunge == 0 {
+			if in.Attack && !in.Block && !carrying && p.Lunge == 0 {
 				p.startAttack()
 			}
 		}
@@ -227,6 +252,21 @@ func (m *Match) Step(inputs []Input) {
 				strikes = append(strikes, i)
 			}
 			continue
+		}
+		if in.Block && p.Lunge == 0 && !(carrying && in.Pass) {
+			if in.Move == (Vec{}) {
+				p.Blocking, p.rolled, p.Charge = true, false, 0
+				if !blocking {
+					blocks = append(blocks, i)
+				}
+				continue
+			}
+			if !p.rolled {
+				p.face(in.Move)
+				p.Roll, p.rolled, p.Charge = rollTicks, true, 0
+				p.roll(m.Teams[p.Team].RunSpeed())
+				continue
+			}
 		}
 		if p.Lunge == 0 && in.Lunge && !carrying {
 			p.face(in.Move)
@@ -244,6 +284,9 @@ func (m *Match) Step(inputs []Input) {
 		if carrying {
 			m.carry(i, in)
 		}
+	}
+	for _, i := range blocks {
+		m.faceNearest(i)
 	}
 	m.strike(strikes)
 	for _, i := range lunges {
@@ -303,10 +346,14 @@ func (m *Match) lunge(i int) {
 	}
 	p.Lunge--
 
-	if h := m.Disc.Holder; h != NoPlayer && m.Players[h].Team != p.Team {
+	if h := m.Disc.Holder; h != NoPlayer && m.Players[h].Team != p.Team && m.Players[h].Roll == 0 {
 		victim := &m.Players[h]
 		if p.Pos.Sub(victim.Pos).Len() <= 2*PlayerRadius+lungeMargin || p.Pos.Sub(m.Disc.Pos).Len() <= reach {
 			p.Lunge = 0
+			if victim.blocks(p.Pos) {
+				p.Recover = lungeRecovery
+				return
+			}
 			m.release(h, DiscLoose, p.Facing.Scale(team.knockSpeed()))
 			// The tackler has to chase the disc like everyone else. The victim
 			// is stunned for longer than the delay.
@@ -317,6 +364,15 @@ func (m *Match) lunge(i int) {
 	}
 	if p.Lunge == 0 {
 		p.Recover = lungeRecovery
+	}
+}
+
+// roll moves the player through one tick of a roll.
+func (p *Player) roll(speed float64) {
+	p.shift(p.Facing.Scale(rollSpeed * speed))
+	p.Roll--
+	if p.Roll == 0 {
+		p.Recover = rollRecovery
 	}
 }
 
@@ -342,7 +398,9 @@ func (p *Player) stun(ticks int) {
 	p.Stun = ticks
 	p.Charge = 0
 	p.Lunge = 0
+	p.Roll = 0
 	p.Recover = 0
+	p.Blocking = false
 	p.slide = Vec{}
 	p.stopAttack()
 }

@@ -20,6 +20,15 @@ const (
 	guardTicks = 30
 	// slideKeep is the fraction of a shove's speed kept each tick.
 	slideKeep = 0.8
+	// blockedKick is the fraction of a kick's damage that gets through a
+	// block, and breakStun how long it stuns.
+	blockedKick = 0.5
+	breakStun   = 20
+	// blockedRecovery is how long an attacker can't act after a blocked punch.
+	blockedRecovery = 35
+	// blockTurnRange is how close an opponent must be for a new block to turn
+	// toward them.
+	blockTurnRange = 60.0
 )
 
 // Move is a kind of attack.
@@ -59,10 +68,16 @@ var moves = map[Move]moveStats{
 type hit struct {
 	attacker, victim int
 	move             Move
+	blocked          bool
 }
 
 // NextMove is the move the player's next press would start.
 func (p *Player) NextMove() Move { return combo[p.combo] }
+
+// WindingUp reports whether the player has started a move that is yet to land.
+func (p *Player) WindingUp() bool {
+	return p.Attack != NoMove && p.attackTicks < moves[p.Attack].windUp
+}
 
 // Striking reports whether the player's fist or foot is extended.
 func (p *Player) Striking() bool {
@@ -109,12 +124,29 @@ func (m *Match) strike(attackers []int) {
 	for _, i := range attackers {
 		move := m.Players[i].Attack
 		if victim := m.Target(i, move); victim != NoPlayer {
-			hits = append(hits, hit{i, victim, move})
+			hits = append(hits, hit{i, victim, move, m.Players[victim].blocks(m.Players[i].Pos)})
+		}
+	}
+	// Blocked punches come first: a hit on the same attacker must replace their
+	// recovery, whatever the order of players.
+	for _, h := range hits {
+		if h.blocked && !moves[h.move].drops {
+			m.Players[h.attacker].bounceOff()
 		}
 	}
 	for _, h := range hits {
 		m.land(h)
 	}
+}
+
+// bounceOff ends a punch that was blocked. The next press still continues the
+// combo, so that a kick can follow and break the block.
+func (p *Player) bounceOff() {
+	p.Attack = NoMove
+	p.combo = (p.combo + 1) % len(combo)
+	p.comboPause = comboPause
+	p.queued = false
+	p.Recover = blockedRecovery
 }
 
 // Target returns the player whom a move by player i would hit right now, or
@@ -124,7 +156,7 @@ func (m *Match) Target(i int, move Move) int {
 	best, bestDist := NoPlayer, math.Inf(1)
 	for j := range m.Players {
 		o := &m.Players[j]
-		if j == i || o.Out || o.guard > 0 {
+		if j == i || o.Out || o.guard > 0 || o.Roll > 0 {
 			continue
 		}
 		to := o.Pos.Sub(p.Pos)
@@ -136,13 +168,45 @@ func (m *Match) Target(i int, move Move) int {
 	return best
 }
 
-// land applies a hit.
+// faceNearest turns player i toward the nearest opponent close by. Someone who
+// blocks can't choose a direction, since that would make them roll.
+func (m *Match) faceNearest(i int) {
+	p := &m.Players[i]
+	var to Vec
+	best := blockTurnRange
+	for j := range m.Players {
+		o := &m.Players[j]
+		if o.Out || o.Team == p.Team {
+			continue
+		}
+		if d := o.Pos.Sub(p.Pos); d.Len() < best {
+			to, best = d, d.Len()
+		}
+	}
+	p.face(to)
+}
+
+// blocks reports whether the player blocks an attack from the given place. A
+// block covers only the front.
+func (p *Player) blocks(from Vec) bool {
+	to := from.Sub(p.Pos)
+	return p.Blocking && to.dot(p.Facing) >= attackArc*to.Len()
+}
+
+// land applies a hit. A block stops punches, and a kick breaks the block.
 func (m *Match) land(h hit) {
 	attacker, victim := &m.Players[h.attacker], &m.Players[h.victim]
 	if victim.Out {
 		return
 	}
 	stats := moves[h.move]
+	if h.blocked {
+		if !stats.drops {
+			return
+		}
+		stats.damage *= blockedKick
+		stats.stun = breakStun
+	}
 	team := m.Teams[attacker.Team]
 
 	away := attacker.Facing

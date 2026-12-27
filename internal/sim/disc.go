@@ -159,7 +159,7 @@ func (m *Match) stepDisc() {
 	catcher, catchAt, catchDist := NoPlayer, math.Inf(1), 0.0
 	for i := range m.Players {
 		p := &m.Players[i]
-		if d.Eject > 0 || !p.CanAct() || (i == d.thrower && d.recatch > 0) {
+		if d.Eject > 0 || !p.CanAct() || p.Roll > 0 || (i == d.thrower && d.recatch > 0) {
 			continue
 		}
 		at, ok := firstTouch(from, to, p.Pos, d.catchReach())
@@ -202,7 +202,7 @@ func (m *Match) impact(from, to Vec, goalAt float64) bool {
 	var struck []int
 	for i := range m.Players {
 		p := &m.Players[i]
-		if p.Out || p.Stun > 0 || (i == d.thrower && d.recatch > 0) {
+		if p.Out || p.Stun > 0 || p.Roll > 0 || (i == d.thrower && d.recatch > 0) {
 			continue
 		}
 		at, ok := firstTouch(from, to, p.Pos, reach)

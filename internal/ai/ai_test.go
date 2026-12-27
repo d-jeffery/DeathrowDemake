@@ -412,3 +412,76 @@ func TestPunchedCarrierStillAims(t *testing.T) {
 		t.Errorf("the shot passes the hoop at %v, want near %v", y, hoop.Y)
 	}
 }
+
+func TestPlayersDefendThemselves(t *testing.T) {
+	const matches = 20
+	blocks, rolls := 0, 0
+	for seed := range uint64(matches) {
+		m := sim.NewMatch(sim.Teams[1], sim.Teams[2])
+		before := make([]sim.Player, len(m.Players))
+		copy(before, m.Players)
+		play(m, New(seed), 2*sim.Rounds*sim.RoundTicks, func() bool {
+			for i, p := range m.Players {
+				if p.Blocking && !before[i].Blocking {
+					blocks++
+				}
+				if p.Roll > before[i].Roll {
+					rolls++
+				}
+			}
+			copy(before, m.Players)
+			return m.Over
+		})
+	}
+	t.Logf("%d blocks and %d rolls in %d matches", blocks, rolls, matches)
+	if blocks < matches || rolls < matches {
+		t.Errorf("%d blocks and %d rolls in %d matches, want at least one of each a match", blocks, rolls, matches)
+	}
+}
+
+// TestDodgesDeathrow has a Deathrow fly at a player. The goalkeeper must stay
+// put, or it would go in.
+func TestDodgesDeathrow(t *testing.T) {
+	dodged := func(keeper bool) (n int) {
+		for seed := range uint64(300) {
+			m := newMatch()
+			target := 4
+			bench(m, 1, 2, 3, 6)
+			if keeper {
+				target = 7
+				bench(m, 4)
+			} else {
+				bench(m, 5)
+			}
+			m.Players[target].Pos = sim.Vec{X: 500, Y: 180}
+			m.Disc = sim.Disc{Pos: sim.Vec{X: 400, Y: 180}, Vel: sim.Vec{X: 8}, State: sim.DiscShot, Deathrow: true, Holder: sim.NoPlayer}
+			if play(m, New(seed), 12, func() bool { return m.Players[target].Roll > 0 }) {
+				n++
+			}
+		}
+		return n
+	}
+	outfield, keeper := dodged(false), dodged(true)
+	t.Logf("dodged %d of 300 outfield, %d as the goalkeeper", outfield, keeper)
+	if outfield == 0 || outfield > 200 || keeper != 0 {
+		t.Errorf("dodged %d of 300 Deathrows, and %d as the goalkeeper; want some, and none", outfield, keeper)
+	}
+}
+
+// TestBlockDoesNotLast has a person hold block with the disc. The AI must get it
+// from them in the end.
+func TestBlockDoesNotLast(t *testing.T) {
+	m := newMatch()
+	bench(m, 1, 2, 3, 7)
+	give(m, 0)
+	b, in := New(1), make([]sim.Input, len(m.Players))
+	for range 20 * sim.TicksPerSecond {
+		b.Inputs(m, []int{0}, in)
+		in[0] = sim.Input{Block: true}
+		m.Step(in)
+		if m.Disc.Holder != 0 {
+			return
+		}
+	}
+	t.Error("nobody got the disc from a player who holds block")
+}

@@ -29,6 +29,11 @@ type botPlan struct {
 	aimsAside bool
 	// fights is for going after opponents instead of the disc.
 	fights bool
+	// rolls is for rolling whenever an opponent is near while carrying.
+	rolls bool
+	// defends is for blocking punches without the disc, and rolling onward from
+	// attacks with it.
+	defends bool
 }
 
 var (
@@ -40,7 +45,11 @@ var (
 	// hoopBot runs right up to the hoop and taps shoot.
 	hoopBot = botPlan{name: "Runs to the hoop", shotRange: 32, charge: 1}
 
-	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot}
+	rollBot = botPlan{name: "Rolls to the hoop", shotRange: 32, charge: 1, rolls: true}
+	// guardBot is a casual player who also uses the block button.
+	guardBot = botPlan{name: "Defender", shotRange: 170, charge: 25, defends: true}
+
+	allBots = []botPlan{casualBot, carefulBot, fighterBot, deathrowBot, brawlerBot, hoopBot, rollBot, guardBot}
 )
 
 // humanTeam is the team the bots play for, like the first person.
@@ -74,8 +83,27 @@ func (b *bot) act(g *Game) sim.Input {
 	if then.me != g.controls.people[0].player {
 		return sim.Input{} // has not noticed yet that control moved
 	}
+	near := math.Inf(1) // the nearest opponent
+	for _, p := range then.players {
+		if p.Team == humanTeam || p.Out {
+			continue
+		}
+		away := m.Players[then.me].Pos.Sub(p.Pos)
+		near = min(near, away.Len())
+		if !b.plan.defends || away.Len() > 40 {
+			continue
+		}
+		switch attacked := p.Attack != sim.NoMove; {
+		case then.disc.Holder == then.me && (attacked || p.Lunge > 0):
+			return sim.Input{Move: sim.Vec{X: 1, Y: keyboardDir(away).Y}, Block: true}
+		case attacked && then.disc.Holder != then.me:
+			return sim.Input{Block: true}
+		}
+	}
 	if then.disc.Holder == then.me {
-		return b.attack(m, then)
+		in := b.attack(m, then)
+		in.Block = b.plan.rolls && !in.Shoot && near < 50 && b.tick%40 < 20
+		return in
 	}
 	return b.defend(m, then)
 }
@@ -316,6 +344,10 @@ func TestNoPlanWinsAlone(t *testing.T) {
 
 	if r := run(brawlerBot); r.won > matches*3/4 {
 		t.Errorf("only fighting won %d of %d matches", r.won, matches)
+	}
+
+	if r := run(rollBot); r.won > matches*3/5 {
+		t.Errorf("only rolling to the hoop won %d of %d matches", r.won, matches)
 	}
 
 	r = run(hoopBot)

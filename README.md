@@ -28,6 +28,7 @@ Move with WASD, the arrow keys, the left stick or the D-pad. The other buttons d
 | J or Z | A | Pass | Switch to the teammate nearest the disc |
 | K or X | X | Hold to charge, release to shoot | Attack: punch, punch, kick |
 | L or C | Y | – | Lunge |
+| I or V | B | Hold to block; with a direction, roll | The same |
 
 In the menu, choose your team and then the opponent with up and down, and confirm with Enter, Start or the pass button. Escape or the gamepad's Back button returns to your team. During a match, Enter, Escape, Start or Back pauses, and so does switching to another window. Enter or Start then resumes, and Escape or Back opens the menu. A shot you were charging fires on resuming unless you hold shoot again.
 
@@ -48,6 +49,7 @@ Player 1 has a yellow ring and player 2 a violet one. The computer plays everyon
 - **Only shots score.** Passes go under the hoop. Passes find a teammate by themselves, but shots go exactly where you face.
 - **Deathrow:** hold a shot for a second, until the disc pulses green, then let go. The first player it hits is knocked down and loses some health, teammates included, and strong teams hit harder. You barely move during the second half of the charge, so find some space first. Hold it too long and you hurt and stun yourself.
 - **Getting the disc:** a kick or a lunge knocks it loose; punches don't. A lunge that misses leaves you open for a moment.
+- **Block or roll:** hold block while standing still to stop punches and lunges from the front. A blocked punch leaves the attacker open for a moment, but a kick still gets through. Add a direction to roll instead: nothing hits you during the roll, not even a Deathrow, but you need a moment to get up. Both cancel a shot you were charging.
 - **Look after your health.** Only a little comes back between rounds, and a player who runs out is gone for the rest of the match. You can hurt your own teammates too.
 
 ## Run it yourself

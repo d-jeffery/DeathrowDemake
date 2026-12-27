@@ -21,6 +21,14 @@ Each bot stands in for a person with one simple plan. It controls one player at 
 | Deathrows only | Goes for the disc, shoots nothing but Deathrows |
 | Fighter with Deathrows | Goes for opponents, shoots nothing but Deathrows |
 
+Three bots were added later, so they are only in [playtest-results.md](playtest-results.md):
+
+| Bot | Plan |
+|---|---|
+| Runs to the hoop | Runs right up to the hoop and taps shoot |
+| Rolls to the hoop | The same, but rolls whenever an opponent is near |
+| Defender | Like Casual, but blocks punches, and rolls onward from attacks when it has the disc |
+
 ### Playing as Sea Cats (the default team)
 
 Matches won / lost by the bot. The rest were draws.
@@ -95,4 +103,4 @@ The Deathrows-only bot's ordinary shots are 2 a match that left before they were
   PLAYTEST_MATCHES=300 go test ./internal/game -run 'TestPlaytest$' -count=1 -v
   ```
 
-  Those results differ from the ones here because the rules and the AI have changed since 0.1.0. They also include a sixth bot, which runs right up to the hoop and taps shoot.
+  Those results differ from the ones here because the rules and the AI have changed since 0.1.0. They also include the three bots added later.
