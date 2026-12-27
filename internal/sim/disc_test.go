@@ -139,9 +139,10 @@ func TestShotCharge(t *testing.T) {
 		speed    float64
 		deathrow bool
 	}{
-		{"tap", 1, minShotSpeed + (maxShotSpeed-minShotSpeed)/FullCharge, false},
-		{"half", FullCharge / 2, (minShotSpeed + maxShotSpeed) / 2, false},
-		{"almost full", FullCharge - 1, maxShotSpeed - (maxShotSpeed-minShotSpeed)/FullCharge, false},
+		{"tap", 1, minShotSpeed + (maxShotSpeed-minShotSpeed)/hardCharge, false},
+		{"half", hardCharge / 2, (minShotSpeed + maxShotSpeed) / 2, false},
+		{"almost as hard as possible", hardCharge - 1, maxShotSpeed - (maxShotSpeed-minShotSpeed)/hardCharge, false},
+		{"almost a Deathrow", FullCharge - 1, maxShotSpeed, false},
 		{"full", FullCharge, maxShotSpeed, true},
 		{"just before overcharge", Overcharge - 1, maxShotSpeed, true},
 	}
@@ -167,7 +168,7 @@ func TestChargingSlowsCarrier(t *testing.T) {
 	for tick := range FullCharge {
 		want := average.RunSpeed() * 0.5
 		if tick >= 30 {
-			want = average.RunSpeed() * 0.2
+			want = average.RunSpeed() * 0.35
 		}
 		x := p.Pos.X
 		steps(m, 1, Input{Move: right, Shoot: true})

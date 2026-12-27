@@ -31,8 +31,8 @@ const (
 	// lateChargingSpeed does so from lateCharge ticks on. Neither may be 0:
 	// players turn by moving, so a carrier could no longer aim.
 	chargingSpeed     = 0.5
-	lateChargingSpeed = 0.2
-	lateCharge        = FullCharge / 2
+	lateChargingSpeed = 0.35
+	lateCharge        = hardCharge / 2
 
 	// lungeSpeed scales running speed during a lunge.
 	lungeSpeed    = 2.5
