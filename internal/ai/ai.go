@@ -26,8 +26,9 @@ const (
 	swingChance   = 0.1                    // per tick, of throwing a punch or kick at a foe in reach
 	fightRange    = 40                     // a marked opponent this close may be attacked
 	pickTime      = 1 * sim.TicksPerSecond // how long a picked fight lasts
-	fleeChance    = 0.7                    // of backing off when hit, less 0.05 per point of strength
+	fleeChance    = 0.7                    // of backing off when hit, less 0.05 per point of temper
 	fleeTime      = 180                    // how long they stay away
+	maxTemper     = 6                      // the most that strength adds to eagerness to fight
 	hitBackChance = 0.9                    // per tick, of hitting back at an attacker in reach
 	closeFoe      = 80                     // an attacker this close comes before other duties
 	helpRange     = 120                    // how far teammates come to help from
@@ -150,6 +151,11 @@ func (b *Brain) Inputs(m *sim.Match, humans []int, in []sim.Input) {
 	}
 }
 
+// temper is how eager a team is to fight: its strength, but no more than
+// maxTemper. Demons hit so hard already that more would leave new players with
+// hardly a chance.
+func temper(t sim.Team) int { return min(t.Strength, maxTemper) }
+
 // feel makes player i respond to being hit by an opponent: they hit back, or
 // flee when their health is low. Strong teams stand their ground for longer.
 // Teammates may come to help.
@@ -169,8 +175,8 @@ func (b *Brain) feel(m *sim.Match, i int) {
 	team := m.Teams[p.Team]
 	*g = grudge{
 		foe:      p.HitBy,
-		ticks:    30 + 5*team.Strength,
-		flee:     p.Health < 45-3*team.Strength || b.chance(fleeChance-0.05*float64(team.Strength)),
+		ticks:    30 + 5*temper(team),
+		flee:     p.Health < 45-3*temper(team) || b.chance(fleeChance-0.05*float64(temper(team))),
 		provoked: true,
 		hits:     p.Hits,
 	}
@@ -207,7 +213,7 @@ func (b *Brain) play(m *sim.Match, human people, i int) sim.Input {
 	if !carrying {
 		md.held = 0
 		if md.role >= roleCarry || md.wait <= 0 {
-			md.wait = 26 - 2*team.Defence
+			md.wait = 20 - team.Defence
 			b.decide(m, human, i)
 		}
 		return b.act(m, i)
@@ -361,7 +367,7 @@ func (b *Brain) decide(m *sim.Match, human people, i int) {
 	default:
 		var mark int
 		md.target, mark = markSpot(m, human, i)
-		if mark != sim.NoPlayer && dist(p.Pos, m.Players[mark].Pos) < fightRange && b.chance(0.004*float64(m.Teams[p.Team].Strength)) {
+		if mark != sim.NoPlayer && dist(p.Pos, m.Players[mark].Pos) < fightRange && b.chance(0.004*float64(temper(m.Teams[p.Team]))) {
 			g.foe, g.ticks, g.flee, g.provoked = mark, pickTime, false, false
 			md.role = roleFight
 		}

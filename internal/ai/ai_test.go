@@ -205,6 +205,47 @@ func TestHitsBackAtOpponentsOnly(t *testing.T) {
 	}
 }
 
+// Above maxTemper, strength makes nobody angrier for longer or likelier to hit
+// back, and they back off at the same health.
+func TestTemperIsLimited(t *testing.T) {
+	const hits = 2000
+	reaction := func(strength int) (ticks, fled int) {
+		team := average
+		team.Strength = strength
+		m, b := sim.NewMatch(team, average), New(1)
+		for range hits {
+			m.Players[0].Hits++
+			m.Players[0].HitBy = 4
+			b.feel(m, 0)
+			if g := b.grudges[0]; g.flee {
+				fled++
+			} else {
+				ticks = g.ticks
+			}
+		}
+		return ticks, fled
+	}
+	weakTicks, weakFled := reaction(maxTemper - 3)
+	ticks, fled := reaction(maxTemper)
+	strongTicks, strongFled := reaction(maxTemper + 3)
+	if weakTicks >= ticks || weakFled <= fled+hits/20 {
+		t.Errorf("weak: angry for %d ticks, fled %d times; at the limit %d and %d", weakTicks, weakFled, ticks, fled)
+	}
+	if strongTicks != ticks || strongFled != fled {
+		t.Errorf("strong: angry for %d ticks, fled %d times; want %d and %d as at the limit", strongTicks, strongFled, ticks, fled)
+	}
+
+	strong := average
+	strong.Strength = maxTemper + 3
+	for seed := range uint64(20) {
+		m, b := sim.NewMatch(strong, average), New(seed)
+		m.Players[0].Health, m.Players[0].Hits, m.Players[0].HitBy = 45-3*maxTemper-1, 1, 4
+		if b.feel(m, 0); !b.grudges[0].flee {
+			t.Fatal("a strong player low on health did not back off")
+		}
+	}
+}
+
 func TestWeakPlayerBacksOff(t *testing.T) {
 	m := newMatch()
 	bench(m, 0, 2, 3, 4, 6, 7)
