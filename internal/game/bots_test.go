@@ -197,7 +197,8 @@ type tally struct {
 	matches, won, lost int // by the home team
 	score              [2]int
 	knockouts          int
-	early              int // matches that ended before full time
+	// Matches won and lost by knocking out a whole team before full time.
+	wonByKnockout, lostByKnockout int
 	// Shots by the players being watched: the bot's team, or everyone.
 	shots, shotGoals         int // without Deathrows
 	deathrows, deathrowGoals int
@@ -212,7 +213,8 @@ func (t *tally) add(o tally) {
 	t.score[0] += o.score[0]
 	t.score[1] += o.score[1]
 	t.knockouts += o.knockouts
-	t.early += o.early
+	t.wonByKnockout += o.wonByKnockout
+	t.lostByKnockout += o.lostByKnockout
 	t.shots += o.shots
 	t.shotGoals += o.shotGoals
 	t.deathrows += o.deathrows
@@ -300,7 +302,7 @@ func watch(m *sim.Match, step func(), watched func(team int) bool) tally {
 	}
 	r.score = m.Score
 	if m.Clock > 0 {
-		r.early = 1
+		r.wonByKnockout, r.lostByKnockout = r.won, r.lost
 	}
 	for i := range m.Players {
 		if m.Players[i].Out {
@@ -362,6 +364,12 @@ func TestNoPlanWinsAlone(t *testing.T) {
 
 	if r := run(brawlerBot); r.won > matches*3/4 {
 		t.Errorf("only fighting won %d of %d matches", r.won, matches)
+	}
+
+	// Knocking out a whole team is a second way to win, not the usual one.
+	r = run(fighterBot)
+	if out := r.wonByKnockout + r.lostByKnockout; out < matches/20 || out > matches/2 {
+		t.Errorf("%d of %d matches of a fighter ended by knockout, want some but not most", out, matches)
 	}
 
 	if r := run(lungeBot); r.won > matches*3/4 {

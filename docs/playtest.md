@@ -21,7 +21,7 @@ Each bot stands in for a person with one simple plan. It controls one player at 
 | Deathrows only | Goes for the disc, shoots nothing but Deathrows |
 | Fighter with Deathrows | Goes for opponents, shoots nothing but Deathrows |
 
-Four bots were added later, so they are only in [playtest-results.md](playtest-results.md):
+Five bots were added later, so they are only in [playtest-results.md](playtest-results.md):
 
 | Bot | Plan |
 |---|---|
@@ -105,4 +105,4 @@ The Deathrows-only bot's ordinary shots are 2 a match that left before they were
   PLAYTEST_MATCHES=300 go test ./internal/game -run 'TestPlaytest$' -count=1 -v
   ```
 
-  Those results differ from the ones here because the rules and the AI have changed since 0.1.0. They also include the four bots added later.
+  Those results differ from the ones here because the rules and the AI have changed since 0.1.0. They also include the bots added later. Their last column, "Won / lost by knockout", counts matches that ended early because a whole team was knocked out. It replaces "Matches ended early by a knockout win", which didn't say who won.

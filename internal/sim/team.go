@@ -19,7 +19,7 @@ type Team struct {
 var Teams = []Team{
 	{Name: "Sea Cats", Speed: 9, Strength: 3, Defence: 5, Teamwork: 7},
 	{Name: "Marines", Speed: 6, Strength: 6, Defence: 8, Teamwork: 8},
-	{Name: "Demons", Speed: 5, Strength: 9, Defence: 8, Teamwork: 3},
+	{Name: "Demons", Speed: 5, Strength: 9, Defence: 8, Teamwork: 4},
 	{Name: "Black Dragons", Speed: 8, Strength: 5, Defence: 6, Teamwork: 5},
 }
 
@@ -55,7 +55,8 @@ func (t Team) knockSpeed() float64 {
 	return (110 + 12*float64(t.Strength)) / TicksPerSecond
 }
 
-// damageScale multiplies the damage of the team's punches and kicks.
+// damageScale multiplies the damage of the team's punches, kicks and
+// Deathrows.
 func (t Team) damageScale() float64 {
-	return 1 + 0.08*float64(t.Strength-5)
+	return 1 + 0.04*float64(t.Strength-5)
 }

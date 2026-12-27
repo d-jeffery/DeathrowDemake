@@ -143,11 +143,11 @@ func (p playtest) write(w io.Writer) {
 	row("All", same)
 
 	fmt.Fprintf(w, "\n## Shots and match flow\n\nThe AI row leaves out matches between two identical teams. For the bots, shots count only their own team's.\n\n")
-	fmt.Fprintf(w, "| Player | Ordinary shots that score | Deathrows that score | Deathrows per match | Goals per match | Knockouts per match | Ended early by knockouts |\n|---|---|---|---|---|---|---|\n")
+	fmt.Fprintf(w, "| Player | Ordinary shots that score | Deathrows that score | Deathrows per match | Goals per match | Knockouts per match | Won / lost by knockout |\n|---|---|---|---|---|---|---|\n")
 	flow := func(name string, r tally) {
-		fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s | %.1f%% |\n", name, scored(r.shotGoals, r.shots), scored(r.deathrowGoals, r.deathrows),
+		fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s | %d%% / %d%% |\n", name, scored(r.shotGoals, r.shots), scored(r.deathrowGoals, r.deathrows),
 			average(r.deathrows, r.matches), average(r.goals(), r.matches), average(r.knockouts, r.matches),
-			100*float64(r.early)/float64(max(1, r.matches)))
+			percent(r.wonByKnockout, r.matches), percent(r.lostByKnockout, r.matches))
 	}
 	flow("AI teams", mixed)
 	for _, plan := range allBots {
@@ -164,6 +164,7 @@ func (p playtest) write(w io.Writer) {
 // swapped looks at the same matches from the away team's side.
 func swapped(r tally) tally {
 	r.won, r.lost = r.lost, r.won
+	r.wonByKnockout, r.lostByKnockout = r.lostByKnockout, r.wonByKnockout
 	r.score[0], r.score[1] = r.score[1], r.score[0]
 	return r
 }
@@ -183,12 +184,12 @@ func TestPlaytestTables(t *testing.T) {
 	p := playtest{
 		bots: map[botGame]tally{
 			{casualBot, 0, 0}: {matches: 10, won: 4, lost: 3, score: [2]int{20, 10}, shots: 40, shotGoals: 10},
-			{casualBot, 0, 2}: {matches: 10, won: 1, lost: 8, score: [2]int{5, 30}, shots: 10, shotGoals: 0, early: 1},
+			{casualBot, 0, 2}: {matches: 10, won: 1, lost: 8, score: [2]int{5, 30}, shots: 10, shotGoals: 0, wonByKnockout: 1, lostByKnockout: 3},
 		},
 		ai: map[[2]int]tally{
 			// Marines win 6 of 10 away and 8 of 10 at home against Sea Cats.
 			{0, 1}: {matches: 10, won: 3, lost: 6, score: [2]int{10, 20}, knockouts: 4},
-			{1, 0}: {matches: 10, won: 8, lost: 1, score: [2]int{30, 14}, knockouts: 6, deathrows: 8, deathrowGoals: 2},
+			{1, 0}: {matches: 10, won: 8, lost: 1, score: [2]int{30, 14}, knockouts: 6, wonByKnockout: 2, deathrows: 8, deathrowGoals: 2},
 			{2, 2}: {matches: 10, won: 5, lost: 4, score: [2]int{40, 35}, knockouts: 45},
 		},
 	}
@@ -198,8 +199,8 @@ func TestPlaytestTables(t *testing.T) {
 		"| Casual | 40% / 30% | 0% / 0% | 10% / 80% | 0% / 0% | 25% / 55% | 1.2–2.0 |",
 		"| Sea Cats – Marines | 20% | 10% | 70% | 1.2–2.5 | 0.5 |",
 		"| Demons | 50% | 40% | 7.5 | 4.5 |",
-		"| AI teams | none taken | 25% | 0.4 | 3.7 | 0.5 | 0.0% |",
-		"| Casual | 20% | none taken | 0.0 | 3.2 | 0.0 | 5.0% |",
+		"| AI teams | none taken | 25% | 0.4 | 3.7 | 0.5 | 0% / 10% |",
+		"| Casual | 20% | none taken | 0.0 | 3.2 | 0.0 | 5% / 15% |",
 	} {
 		if !strings.Contains(out.String(), want+"\n") {
 			t.Errorf("missing row %s", want)
