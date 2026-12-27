@@ -3,7 +3,7 @@
 Written by `TestPlaytest`; don't edit by hand. [playtest.md](playtest.md) explains the bots and how to read the numbers.
 
 - **Date:** 27 December 2026
-- **Version:** v0.3.0-8-gea0b464 with uncommitted changes
+- **Version:** v0.3.0-9-ga7dce19 with uncommitted changes
 - **Matches:** 300 per pairing and home side, 28800 in total
 
 ## Bots against the AI
@@ -14,31 +14,31 @@ Matches won / lost by the bot. The rest were draws.
 
 | Bot | vs Sea Cats | vs Marines | vs Demons | vs Black Dragons | All | Average goals, for–against |
 |---|---|---|---|---|---|---|
-| Casual | 39% / 36% | 19% / 64% | 15% / 71% | 28% / 49% | 25% / 55% | 1.1–2.0 |
-| Careful shooter | 63% / 19% | 27% / 54% | 18% / 64% | 45% / 32% | 38% / 43% | 1.7–2.0 |
-| Fighter | 44% / 35% | 41% / 45% | 48% / 48% | 51% / 32% | 46% / 40% | 2.8–2.9 |
-| Deathrows only | 38% / 34% | 11% / 64% | 12% / 67% | 28% / 47% | 22% / 53% | 0.9–1.6 |
-| Fighter with Deathrows | 68% / 17% | 52% / 32% | 55% / 40% | 75% / 18% | 62% / 27% | 2.8–1.9 |
-| Runs to the hoop | 36% / 38% | 7% / 78% | 3% / 86% | 15% / 63% | 15% / 66% | 0.6–1.9 |
-| Rolls to the hoop | 39% / 33% | 29% / 47% | 25% / 49% | 32% / 37% | 31% / 42% | 1.2–1.4 |
-| Defender | 38% / 38% | 27% / 49% | 22% / 52% | 35% / 36% | 30% / 44% | 1.0–1.3 |
-| Fighter who lunges | 45% / 34% | 31% / 57% | 45% / 46% | 39% / 42% | 40% / 45% | 2.4–2.5 |
-| Waits by the hoop | 32% / 47% | 8% / 79% | 19% / 67% | 28% / 52% | 22% / 61% | 1.6–3.0 |
+| Casual | 38% / 37% | 21% / 56% | 21% / 59% | 32% / 45% | 28% / 49% | 1.1–1.7 |
+| Careful shooter | 59% / 21% | 38% / 41% | 30% / 50% | 48% / 31% | 44% / 36% | 1.7–1.6 |
+| Fighter | 53% / 27% | 47% / 40% | 44% / 42% | 59% / 29% | 51% / 35% | 3.0–1.8 |
+| Deathrows only | 44% / 27% | 14% / 60% | 18% / 55% | 39% / 38% | 29% / 45% | 1.0–1.4 |
+| Fighter with Deathrows | 71% / 17% | 60% / 26% | 51% / 34% | 73% / 18% | 64% / 24% | 2.6–1.4 |
+| Runs to the hoop | 34% / 38% | 6% / 75% | 3% / 86% | 20% / 56% | 16% / 64% | 0.7–1.8 |
+| Rolls to the hoop | 45% / 30% | 38% / 36% | 30% / 49% | 40% / 29% | 39% / 36% | 1.3–1.2 |
+| Defender | 38% / 37% | 30% / 46% | 28% / 42% | 33% / 35% | 32% / 40% | 1.0–1.2 |
+| Fighter who lunges | 44% / 35% | 44% / 43% | 35% / 44% | 46% / 34% | 42% / 39% | 2.2–1.8 |
+| Waits by the hoop | 27% / 53% | 15% / 73% | 6% / 85% | 27% / 51% | 19% / 66% | 1.6–3.3 |
 
 ### Playing as Marines
 
 | Bot | vs Sea Cats | vs Marines | vs Demons | vs Black Dragons | All | Average goals, for–against |
 |---|---|---|---|---|---|---|
-| Casual | 53% / 23% | 32% / 42% | 24% / 54% | 41% / 32% | 38% / 38% | 1.2–1.5 |
-| Careful shooter | 67% / 15% | 46% / 35% | 37% / 46% | 57% / 19% | 52% / 29% | 1.8–1.6 |
-| Fighter | 50% / 32% | 68% / 20% | 63% / 33% | 47% / 31% | 57% / 29% | 3.3–2.3 |
-| Deathrows only | 67% / 12% | 28% / 39% | 32% / 46% | 44% / 28% | 43% / 31% | 1.2–1.1 |
-| Fighter with Deathrows | 56% / 18% | 77% / 18% | 69% / 29% | 50% / 31% | 63% / 24% | 2.8–1.8 |
-| Runs to the hoop | 48% / 25% | 10% / 57% | 8% / 73% | 31% / 34% | 24% / 47% | 0.8–1.3 |
-| Rolls to the hoop | 60% / 16% | 48% / 25% | 40% / 33% | 52% / 21% | 50% / 24% | 1.6–1.0 |
-| Defender | 52% / 25% | 35% / 31% | 27% / 38% | 48% / 28% | 40% / 31% | 1.2–1.0 |
-| Fighter who lunges | 56% / 24% | 64% / 24% | 55% / 38% | 49% / 30% | 56% / 29% | 3.2–1.9 |
-| Waits by the hoop | 41% / 36% | 23% / 59% | 34% / 49% | 36% / 46% | 34% / 48% | 1.4–1.9 |
+| Casual | 51% / 25% | 33% / 40% | 35% / 40% | 46% / 30% | 41% / 34% | 1.3–1.2 |
+| Careful shooter | 56% / 18% | 52% / 28% | 46% / 33% | 55% / 22% | 52% / 25% | 1.7–1.3 |
+| Fighter | 39% / 40% | 67% / 23% | 50% / 37% | 42% / 40% | 50% / 35% | 2.8–1.9 |
+| Deathrows only | 51% / 24% | 24% / 48% | 24% / 46% | 42% / 32% | 35% / 38% | 1.1–1.2 |
+| Fighter with Deathrows | 49% / 29% | 65% / 29% | 69% / 23% | 46% / 36% | 57% / 29% | 2.5–1.5 |
+| Runs to the hoop | 40% / 29% | 16% / 53% | 6% / 75% | 25% / 42% | 22% / 50% | 0.7–1.3 |
+| Rolls to the hoop | 59% / 21% | 47% / 29% | 39% / 35% | 45% / 28% | 48% / 28% | 1.5–1.1 |
+| Defender | 46% / 30% | 36% / 39% | 41% / 31% | 36% / 33% | 40% / 33% | 1.2–1.0 |
+| Fighter who lunges | 46% / 33% | 65% / 24% | 44% / 43% | 48% / 35% | 51% / 34% | 2.8–1.8 |
+| Waits by the hoop | 38% / 33% | 28% / 55% | 20% / 62% | 34% / 43% | 30% / 48% | 1.4–2.0 |
 
 ## AI teams against each other
 
@@ -46,22 +46,22 @@ Both home sides together.
 
 | Teams | First wins | Draw | Second wins | Average goals | Knockouts per match |
 |---|---|---|---|---|---|
-| Sea Cats – Marines | 26% | 17% | 58% | 1.3–2.2 | 0.5 |
-| Sea Cats – Demons | 36% | 21% | 43% | 1.5–1.8 | 0.9 |
-| Sea Cats – Black Dragons | 45% | 18% | 37% | 1.9–1.7 | 0.7 |
-| Marines – Demons | 62% | 14% | 24% | 3.1–1.4 | 1.9 |
-| Marines – Black Dragons | 47% | 18% | 35% | 1.9–1.6 | 0.7 |
-| Demons – Black Dragons | 28% | 20% | 52% | 1.5–2.4 | 1.4 |
+| Sea Cats – Marines | 36% | 20% | 45% | 1.6–1.8 | 0.7 |
+| Sea Cats – Demons | 39% | 20% | 41% | 1.8–1.7 | 0.6 |
+| Sea Cats – Black Dragons | 51% | 19% | 31% | 2.1–1.6 | 0.8 |
+| Marines – Demons | 51% | 21% | 28% | 2.3–1.5 | 1.2 |
+| Marines – Black Dragons | 37% | 19% | 45% | 1.7–2.0 | 0.8 |
+| Demons – Black Dragons | 34% | 20% | 47% | 1.7–2.1 | 0.9 |
 
 ### Same team on both sides
 
 | Team | Home wins | Away wins | Goals per match | Knockouts per match |
 |---|---|---|---|---|
-| Sea Cats | 43% | 40% | 3.8 | 0.7 |
-| Marines | 43% | 35% | 4.1 | 1.6 |
-| Demons | 43% | 48% | 6.7 | 3.1 |
+| Sea Cats | 40% | 42% | 3.6 | 0.8 |
+| Marines | 42% | 36% | 3.9 | 1.5 |
+| Demons | 43% | 38% | 4.1 | 1.6 |
 | Black Dragons | 46% | 36% | 4.0 | 1.3 |
-| All | 44% | 40% | 4.7 | 1.7 |
+| All | 43% | 38% | 3.9 | 1.3 |
 
 ## Shots and match flow
 
@@ -69,14 +69,14 @@ The AI row leaves out matches between two identical teams. For the bots, shots c
 
 | Player | Ordinary shots that score | Deathrows that score | Deathrows per match | Goals per match | Knockouts per match | Won / lost by knockout |
 |---|---|---|---|---|---|---|
-| AI teams | 9% | 4% | 1.1 | 3.7 | 1.0 | 0% / 0% |
-| Casual | 6% | none taken | 0.0 | 2.9 | 1.2 | 0% / 2% |
-| Careful shooter | 10% | none taken | 0.0 | 3.5 | 1.3 | 0% / 2% |
-| Fighter | 13% | none taken | 0.0 | 5.6 | 3.0 | 17% / 3% |
-| Deathrows only | 57% | 2% | 14.0 | 2.4 | 0.9 | 0% / 1% |
-| Fighter with Deathrows | 54% | 13% | 14.9 | 4.7 | 3.5 | 33% / 1% |
-| Runs to the hoop | 85% | none taken | 0.0 | 2.4 | 0.6 | 0% / 0% |
-| Rolls to the hoop | 91% | none taken | 0.0 | 2.6 | 0.1 | 0% / 0% |
-| Defender | 6% | none taken | 0.0 | 2.3 | 0.6 | 0% / 0% |
-| Fighter who lunges | 12% | none taken | 0.0 | 5.0 | 2.8 | 12% / 3% |
-| Waits by the hoop | 9% | none taken | 0.0 | 4.0 | 0.6 | 0% / 0% |
+| AI teams | 9% | 3% | 1.2 | 3.6 | 0.8 | 0% / 0% |
+| Casual | 6% | none taken | 0.0 | 2.6 | 1.0 | 0% / 0% |
+| Careful shooter | 10% | none taken | 0.0 | 3.2 | 1.1 | 0% / 0% |
+| Fighter | 12% | none taken | 0.0 | 4.7 | 2.7 | 11% / 0% |
+| Deathrows only | 57% | 2% | 13.9 | 2.3 | 0.7 | 0% / 0% |
+| Fighter with Deathrows | 52% | 12% | 14.9 | 4.0 | 3.2 | 30% / 0% |
+| Runs to the hoop | 85% | none taken | 0.0 | 2.2 | 0.5 | 0% / 0% |
+| Rolls to the hoop | 91% | none taken | 0.0 | 2.5 | 0.1 | 0% / 0% |
+| Defender | 6% | none taken | 0.0 | 2.2 | 0.6 | 0% / 0% |
+| Fighter who lunges | 10% | none taken | 0.0 | 4.3 | 2.4 | 7% / 0% |
+| Waits by the hoop | 9% | none taken | 0.0 | 4.2 | 0.5 | 0% / 0% |
